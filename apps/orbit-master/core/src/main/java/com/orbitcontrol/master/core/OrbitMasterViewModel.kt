@@ -1,23 +1,26 @@
 package com.orbitcontrol.master.core
 
-import android.app.Application
 import android.content.Context
-import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.net.Uri
 import android.os.Build
 import android.util.Base64
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
-import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.google.firebase.firestore.FirebaseFirestoreException
 import com.orbitcontrol.shared.models.*
 import com.orbitcontrol.shared.network.*
 import com.orbitcontrol.shared.security.CommandSigner
 import com.orbitcontrol.shared.security.OrbitKeystoreManager
 import com.orbitcontrol.shared.security.QrPairingCodec
 import com.orbitcontrol.shared.utils.OemCompatibilityProfile
+import com.orbitcontrol.shared.utils.OrbitCryptoUtils
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -25,11 +28,8 @@ import java.util.UUID
 
 data class OrbitMasterUiState(
   val masterDeviceId: String = "",
-  val serverUrl: String = OrbitApiClient.DEFAULT_SERVER_URL,
-  val isEmbeddedServerMode: Boolean = OrbitNetworkUtils.isEmbeddedOrLocalUrl(OrbitApiClient.DEFAULT_SERVER_URL),
-  val lanRelayUrl: String? = OrbitNetworkUtils.detectLanIpAddress()?.let { "http://$it:8443" },
   val currentUser: OrbitUser? = null,
-  val isAuthenticated: Boolean = false,
+  val isAuthenticated: Boolean = true,
   val isLoading: Boolean = false,
   val bannerMessage: String? = null,
   val devices: List<DeviceRecord> = emptyList(),
@@ -57,137 +57,193 @@ data class OrbitMasterUiState(
   val commandFeedback: String? = null
 ) {
   val selectedDevice: DeviceRecord?
-    get() = devices.firstOrNull { it.id == selectedDeviceId } ?: devices.firstOrNull()
+    get() = devices.firstOrNull { it.id == selectedDeviceId && it.role == DeviceRole.NODE }
+      ?: devices.firstOrNull { it.id == selectedDeviceId }
+      ?: devices.firstOrNull { it.role == DeviceRole.NODE }
+      ?: devices.firstOrNull()
 }
 
-class OrbitMasterViewModel(application: Application) : AndroidViewModel(application) {
-  private val ctx = application.applicationContext
-  private val prefs = ctx.getSharedPreferences("orbit_master_prefs", Context.MODE_PRIVATE)
+class OrbitMasterViewModel(
+  appContext: Context,
+  databaseId: String,
+  private val ownerUid: String,
+  ownerEmail: String,
+  ownerDisplayName: String
+) : ViewModel() {
+
+  private val ctx = appContext.applicationContext
   private val keystore = OrbitKeystoreManager(ctx)
+  private val cloudRepo = OrbitCloudRepository.forDatabase(databaseId)
+  private val handledCommandIds = HashSet<String>()
 
-  private val initialSavedUrl = run {
-    val raw = prefs.getString("server_url", OrbitApiClient.DEFAULT_SERVER_URL) ?: OrbitApiClient.DEFAULT_SERVER_URL
-    if (OrbitNetworkUtils.isEmbeddedOrLocalUrl(raw)) {
-      OrbitNetworkUtils.EMBEDDED_LOOPBACK_URL.also { prefs.edit().putString("server_url", it).apply() }
-    } else {
-      raw
-    }
-  }
+  private val _connectionQuality = MutableStateFlow(ConnectionQuality.GOOD)
+  val connectionQuality: StateFlow<ConnectionQuality> = _connectionQuality.asStateFlow()
 
-  val apiClient = OrbitApiClient(initialSavedUrl)
-  val realtimeClient = OrbitRealtimeClient()
-  private val transferManager = ChunkedFileTransferManager(apiClient)
+  private val _latencyMs = MutableStateFlow(24)
+  val latencyMs: StateFlow<Int> = _latencyMs.asStateFlow()
 
   private val _uiState = MutableStateFlow(
     OrbitMasterUiState(
       masterDeviceId = keystore.getOrCreateDeviceId(),
-      serverUrl = apiClient.baseUrl,
-      isEmbeddedServerMode = OrbitNetworkUtils.isEmbeddedOrLocalUrl(apiClient.baseUrl),
-      lanRelayUrl = OrbitNetworkUtils.detectLanIpAddress()?.let { "http://$it:8443" }
+      currentUser = OrbitUser(
+        id = ownerUid,
+        email = ownerEmail,
+        displayName = ownerDisplayName,
+        createdAtEpochMs = System.currentTimeMillis()
+      ),
+      isAuthenticated = true,
+      isLoading = true
     )
   )
   val uiState: StateFlow<OrbitMasterUiState> = _uiState.asStateFlow()
-  val connectionQuality: StateFlow<ConnectionQuality> = realtimeClient.connectionState
-  val latencyMs: StateFlow<Int> = realtimeClient.latencyMs
+
+  private var cloudJobs: MutableList<Job> = mutableListOf()
+  private var screenFrameJob: Job? = null
+  private var observedFrameDeviceId: String? = null
 
   init {
-    realtimeClient.bindNetworkMonitor(ctx)
-    val savedToken = keystore.readEncryptedSecret("master_access_token")
-    val savedEmail = prefs.getString("user_email", null)
-    val savedName = prefs.getString("user_name", null)
-    val savedUserId = prefs.getString("user_id", null)
-    if (!savedToken.isNullOrBlank() && !savedEmail.isNullOrBlank() && !savedUserId.isNullOrBlank()) {
-      apiClient.accessToken = savedToken
-      apiClient.deviceIdHeader = _uiState.value.masterDeviceId
-      _uiState.update {
-        it.copy(
-          isAuthenticated = true,
-          currentUser = OrbitUser(savedUserId, savedEmail, savedName ?: "المالك", System.currentTimeMillis())
-        )
-      }
-      viewModelScope.launch {
-        ensureServerReady()
-        connectRealtime(savedToken)
-        refreshAll()
-      }
-    }
-
     viewModelScope.launch {
-      realtimeClient.incomingEnvelopes.collect { env ->
-        handleIncomingEnvelope(env)
-      }
-    }
-  }
-
-  private suspend fun ensureServerReady() {
-    val curUrl = _uiState.value.serverUrl
-    if (OrbitNetworkUtils.isEmbeddedOrLocalUrl(curUrl)) {
-      val port = withContext(Dispatchers.IO) { OrbitEmbeddedServer.ensureStarted(ctx) }
-      val localUrl = "http://127.0.0.1:$port"
-      apiClient.baseUrl = localUrl
-      _uiState.update {
-        it.copy(
-          serverUrl = localUrl,
-          isEmbeddedServerMode = true,
-          lanRelayUrl = OrbitEmbeddedServer.lanBaseUrl()
-        )
-      }
-    }
-  }
-
-  fun updateServerUrl(url: String) {
-    val clean = url.trim().trimEnd('/')
-    val embedded = OrbitNetworkUtils.isEmbeddedOrLocalUrl(clean)
-    val resolved = if (embedded) OrbitNetworkUtils.EMBEDDED_LOOPBACK_URL else clean
-    prefs.edit().putString("server_url", resolved).apply()
-    apiClient.baseUrl = resolved
-    _uiState.update {
-      it.copy(
-        serverUrl = resolved,
-        isEmbeddedServerMode = embedded,
-        lanRelayUrl = OrbitNetworkUtils.detectLanIpAddress()?.let { ip -> "http://$ip:${OrbitEmbeddedServer.currentPort()}" },
-        bannerMessage = if (embedded) "تم تفعيل الخادم المدمج على الهاتف" else "تم تعيين عنوان الخادم إلى $resolved"
+      cloudRepo.upsertOwnerProfile(ownerDisplayName, ownerEmail)
+      registerSelfMasterDevice(ownerUid)
+      cloudRepo.addAuditLog(
+        actorRole = "MASTER",
+        action = "CLOUD_WORKSPACE_CONNECTED",
+        target = ownerEmail.ifBlank { ownerUid },
+        outcome = "SUCCESS",
+        deviceId = _uiState.value.masterDeviceId
       )
+      refreshAuxSettingsAndTransfers()
+    }
+    startCloudListeners()
+  }
+
+  private fun startCloudListeners() {
+    stopCloudListenersSync()
+    cloudJobs.add(
+      viewModelScope.launch {
+        cloudRepo.observeDevices()
+          .catch { err ->
+            val fsErr = generateSequence(err) { it.cause }.filterIsInstance<FirebaseFirestoreException>().firstOrNull()
+            if (fsErr == null && err is CancellationException) throw err
+            _connectionQuality.value = ConnectionQuality.OFFLINE
+            _uiState.update { it.copy(isLoading = false, bannerMessage = translateCloudErrorArabic(err)) }
+          }
+          .collect { devs ->
+            _connectionQuality.value = ConnectionQuality.EXCELLENT
+            val selected = _uiState.value.selectedDeviceId?.takeIf { id -> devs.any { it.id == id } }
+              ?: devs.firstOrNull { it.role == DeviceRole.NODE }?.id
+              ?: devs.firstOrNull()?.id
+            _uiState.update {
+              it.copy(
+                isLoading = false,
+                devices = devs,
+                selectedDeviceId = selected
+              )
+            }
+            val nodeTarget = devs.firstOrNull { it.id == selected && it.role == DeviceRole.NODE }?.id
+              ?: devs.firstOrNull { it.role == DeviceRole.NODE }?.id
+            if (nodeTarget != null && nodeTarget != observedFrameDeviceId) {
+              observeNodeScreenFrames(nodeTarget)
+              loadDeviceAuxData(nodeTarget)
+            }
+          }
+      }
+    )
+
+    cloudJobs.add(
+      viewModelScope.launch {
+        cloudRepo.observeNotifications()
+          .catch { err ->
+            val fsErr = generateSequence(err) { it.cause }.filterIsInstance<FirebaseFirestoreException>().firstOrNull()
+            if (fsErr == null && err is CancellationException) throw err
+          }
+          .collect { list ->
+            _uiState.update { it.copy(notifications = list) }
+          }
+      }
+    )
+
+    cloudJobs.add(
+      viewModelScope.launch {
+        cloudRepo.observeAuditLogs()
+          .catch { err ->
+            val fsErr = generateSequence(err) { it.cause }.filterIsInstance<FirebaseFirestoreException>().firstOrNull()
+            if (fsErr == null && err is CancellationException) throw err
+          }
+          .collect { logs ->
+            _uiState.update { it.copy(auditLogs = logs) }
+          }
+      }
+    )
+
+    cloudJobs.add(
+      viewModelScope.launch {
+        cloudRepo.observeCommandResults(_uiState.value.masterDeviceId)
+          .catch { err ->
+            val fsErr = generateSequence(err) { it.cause }.filterIsInstance<FirebaseFirestoreException>().firstOrNull()
+            if (fsErr == null && err is CancellationException) throw err
+          }
+          .collect { items ->
+            for (item in items) {
+              if (item.status == "PENDING") continue
+              if (!handledCommandIds.add(item.command.commandId)) continue
+              if (item.resultApps.isNotEmpty()) {
+                _uiState.update { it.copy(remoteApps = item.resultApps) }
+              }
+              if (item.resultFiles.isNotEmpty()) {
+                _uiState.update { it.copy(remoteFiles = item.resultFiles) }
+              }
+              val feedback = item.resultMessage
+              if (!feedback.isNullOrBlank()) {
+                _uiState.update { it.copy(commandFeedback = feedback) }
+              }
+            }
+          }
+      }
+    )
+  }
+
+  private fun observeNodeScreenFrames(nodeDeviceId: String) {
+    observedFrameDeviceId = nodeDeviceId
+    screenFrameJob?.cancel()
+    screenFrameJob = viewModelScope.launch {
+      cloudRepo.observeScreenFrame(nodeDeviceId)
+        .catch { err ->
+          val fsErr = generateSequence(err) { it.cause }.filterIsInstance<FirebaseFirestoreException>().firstOrNull()
+          if (fsErr == null && err is CancellationException) throw err
+        }
+        .collect { frame ->
+          if (frame == null || _uiState.value.isStreamPaused) return@collect
+          val img = withContext(Dispatchers.Default) {
+            runCatching {
+              val raw = Base64.decode(frame.dataBase64, Base64.DEFAULT)
+              BitmapFactory.decodeByteArray(raw, 0, raw.size)?.asImageBitmap()
+            }.getOrNull()
+          }
+          if (img != null) {
+            _uiState.update { it.copy(latestScreenFrame = img, frameSequence = frame.sequence) }
+          }
+        }
     }
   }
 
-  fun register(email: String, password: String, displayName: String, onSuccess: () -> Unit) {
-    viewModelScope.launch {
-      _uiState.update { it.copy(isLoading = true, bannerMessage = null) }
-      ensureServerReady()
-      apiClient.register(RegisterRequest(email.trim(), password, displayName.trim()))
-        .onSuccess { auth -> onAuthSucceeded(auth, onSuccess) }
-        .onFailure { err -> _uiState.update { it.copy(isLoading = false, bannerMessage = err.message ?: "فشل إنشاء الحساب") } }
+  private fun stopCloudListenersSync() {
+    cloudJobs.forEach { it.cancel() }
+    cloudJobs.clear()
+    screenFrameJob?.cancel()
+    screenFrameJob = null
+    observedFrameDeviceId = null
+  }
+
+  suspend fun stopCloudListeners() {
+    withContext(NonCancellable) {
+      stopCloudListenersSync()
     }
   }
 
-  fun login(email: String, password: String, onSuccess: () -> Unit) {
-    viewModelScope.launch {
-      _uiState.update { it.copy(isLoading = true, bannerMessage = null) }
-      ensureServerReady()
-      apiClient.login(LoginRequest(email.trim(), password))
-        .onSuccess { auth -> onAuthSucceeded(auth, onSuccess) }
-        .onFailure { err -> _uiState.update { it.copy(isLoading = false, bannerMessage = err.message ?: "فشل تسجيل الدخول") } }
-    }
-  }
-
-  private fun onAuthSucceeded(auth: AuthResponse, onSuccess: () -> Unit) {
-    keystore.storeEncryptedSecret("master_access_token", auth.tokens.accessToken)
-    prefs.edit()
-      .putString("user_id", auth.user.id)
-      .putString("user_email", auth.user.email)
-      .putString("user_name", auth.user.displayName)
-      .apply()
-    apiClient.accessToken = auth.tokens.accessToken
-    apiClient.deviceIdHeader = _uiState.value.masterDeviceId
-
-    viewModelScope.launch {
-      registerSelfMasterDevice(auth.user.id)
-      connectRealtime(auth.tokens.accessToken)
-      refreshAll()
-      _uiState.update { it.copy(isLoading = false, isAuthenticated = true, currentUser = auth.user) }
-      onSuccess()
-    }
+  override fun onCleared() {
+    stopCloudListenersSync()
+    super.onCleared()
   }
 
   private suspend fun registerSelfMasterDevice(userId: String) {
@@ -205,8 +261,8 @@ class OrbitMasterViewModel(application: Application) : AndroidViewModel(applicat
       nodeAppVersion = "1.0.0-MASTER",
       role = DeviceRole.MASTER,
       isOnline = true,
-      connectionQuality = ConnectionQuality.GOOD,
-      latencyMs = 10,
+      connectionQuality = ConnectionQuality.EXCELLENT,
+      latencyMs = 15,
       lastSeenEpochMs = System.currentTimeMillis(),
       screenSharingActive = false,
       publicKeyFingerprint = fp,
@@ -217,7 +273,7 @@ class OrbitMasterViewModel(application: Application) : AndroidViewModel(applicat
         storageTotalBytes = 0L,
         ramUsedMb = 0L,
         ramTotalMb = 0L,
-        networkType = "Wi-Fi",
+        networkType = "سحابة الإنترنت",
         wifiEnabled = true,
         bluetoothEnabled = true,
         gpsEnabled = true,
@@ -227,92 +283,61 @@ class OrbitMasterViewModel(application: Application) : AndroidViewModel(applicat
         screenHeightPx = dm.heightPixels
       )
     )
-    apiClient.registerOrHeartbeatDevice(selfDevice)
-  }
-
-  private fun connectRealtime(token: String) {
-    realtimeClient.connect(_uiState.value.serverUrl, _uiState.value.masterDeviceId, token)
-  }
-
-  fun logout(onLoggedOut: () -> Unit) {
-    realtimeClient.disconnect()
-    keystore.clearSecret("master_access_token")
-    prefs.edit().remove("user_id").remove("user_email").remove("user_name").apply()
-    apiClient.accessToken = null
-    _uiState.update {
-      OrbitMasterUiState(
-        masterDeviceId = it.masterDeviceId,
-        serverUrl = it.serverUrl,
-        isAuthenticated = false
-      )
-    }
-    onLoggedOut()
+    cloudRepo.upsertDevice(selfDevice)
   }
 
   fun refreshAll() {
-    if (!_uiState.value.isAuthenticated && apiClient.accessToken.isNullOrBlank()) return
     viewModelScope.launch {
-      _uiState.update { it.copy(isLoading = true) }
-      apiClient.listDevices().onSuccess { devs ->
-        val selected = _uiState.value.selectedDeviceId?.takeIf { id -> devs.any { it.id == id } }
-          ?: devs.firstOrNull { it.role == DeviceRole.NODE }?.id
-          ?: devs.firstOrNull()?.id
-        _uiState.update { it.copy(devices = devs, selectedDeviceId = selected) }
-        selected?.let { loadDeviceAuxData(it) }
-      }.onFailure { err ->
-        _uiState.update { it.copy(bannerMessage = err.message) }
-      }
-      apiClient.listNotifications().onSuccess { n -> _uiState.update { it.copy(notifications = n) } }
-      apiClient.listAuditLogs().onSuccess { logs -> _uiState.update { it.copy(auditLogs = logs) } }
-      apiClient.getSettings().onSuccess { s -> _uiState.update { it.copy(settings = s) } }
+      _uiState.update { it.copy(isLoading = true, bannerMessage = null) }
+      registerSelfMasterDevice(ownerUid)
+      _uiState.value.selectedDevice?.let { loadDeviceAuxData(it.id) }
+      refreshAuxSettingsAndTransfers()
       _uiState.update { it.copy(isLoading = false) }
+    }
+  }
+
+  private suspend fun refreshAuxSettingsAndTransfers() {
+    cloudRepo.getSettings().onSuccess { s ->
+      if (s != null) {
+        _uiState.update { it.copy(settings = s, streamQuality = s.preferredStreamPreset) }
+      }
     }
   }
 
   fun selectDevice(deviceId: String) {
     _uiState.update { it.copy(selectedDeviceId = deviceId) }
+    observeNodeScreenFrames(deviceId)
     viewModelScope.launch { loadDeviceAuxData(deviceId) }
   }
 
   private suspend fun loadDeviceAuxData(deviceId: String) {
-    apiClient.getPolicy(deviceId).onSuccess { p -> _uiState.update { it.copy(currentPolicy = p) } }
-    apiClient.listFileTransfers(deviceId).onSuccess { t -> _uiState.update { it.copy(fileTransfers = t) } }
+    cloudRepo.getPolicy(deviceId).onSuccess { p ->
+      if (p != null) _uiState.update { it.copy(currentPolicy = p) }
+    }
+    cloudRepo.listFileTransfers(deviceId).onSuccess { list ->
+      _uiState.update { it.copy(fileTransfers = list) }
+    }
   }
 
   fun generatePairingQr(mode: PairingMode) {
     viewModelScope.launch {
       _uiState.update { it.copy(isLoading = true, bannerMessage = null) }
-      ensureServerReady()
-      apiClient.createPairingToken(
-        CreatePairingTokenRequest(
-          masterDeviceId = _uiState.value.masterDeviceId,
-          masterDeviceName = "${Build.MANUFACTURER} ${Build.MODEL}",
-          mode = mode
-        )
+      cloudRepo.createPairingToken(
+        masterDeviceId = _uiState.value.masterDeviceId,
+        masterDeviceName = "${Build.MANUFACTURER} ${Build.MODEL}",
+        mode = mode
       ).onSuccess { tok ->
         val uri = QrPairingCodec.encodeUri(tok)
-        _uiState.update { it.copy(isLoading = false, currentPairingToken = tok, currentPairingQrUri = uri) }
-      }.onFailure {
-        // Offline local fallback token preview if server unreachable
-        val uid = _uiState.value.currentUser?.id ?: "local-owner"
-        val tok = PairingTokenRecord(
-          tokenId = UUID.randomUUID().toString(),
-          code = "ORB-${UUID.randomUUID().toString().take(6).uppercase()}",
-          mode = mode,
-          masterDeviceId = _uiState.value.masterDeviceId,
-          masterDeviceName = "${Build.MANUFACTURER} ${Build.MODEL}",
-          masterUserId = uid,
-          serverBaseUrl = _uiState.value.serverUrl,
-          expiresAtEpochMs = System.currentTimeMillis() + 15 * 60_000L
-        )
         _uiState.update {
           it.copy(
             isLoading = false,
             currentPairingToken = tok,
-            currentPairingQrUri = QrPairingCodec.encodeUri(tok),
-            bannerMessage = "تم توليد رمز QR محلي للمعاينة (شغّل الخادم orbit-server للاقتران السحابي)"
+            currentPairingQrUri = uri,
+            bannerMessage = "تم توليد رمز الاقتران السحابي ${tok.code} (يعمل عبر الإنترنت)"
           )
         }
+      }.onFailure { err ->
+        _uiState.update { it.copy(isLoading = false, bannerMessage = translateCloudErrorArabic(err)) }
       }
     }
   }
@@ -320,43 +345,55 @@ class OrbitMasterViewModel(application: Application) : AndroidViewModel(applicat
   fun approveClaimedPairing(nodeDeviceId: String, approved: Boolean) {
     val tok = _uiState.value.currentPairingToken ?: return
     viewModelScope.launch {
-      apiClient.approvePairing(PairingApprovalRequest(tok.tokenId, nodeDeviceId, approved))
-        .onSuccess { res ->
+      cloudRepo.approvePairingToken(tok.tokenId, nodeDeviceId, approved)
+        .onSuccess {
+          cloudRepo.addAuditLog(
+            actorRole = "MASTER",
+            action = if (approved) "PAIRING_APPROVED" else "PAIRING_REJECTED",
+            target = nodeDeviceId,
+            outcome = "SUCCESS",
+            deviceId = nodeDeviceId
+          )
           _uiState.update {
-            it.copy(bannerMessage = if (res.approved) "تم اقتران الجهاز ${res.deviceId} بنجاح" else "تم رفض الاقتران")
+            it.copy(bannerMessage = if (approved) "تم اعتماد اقتران الجهاز $nodeDeviceId عبر السحابة" else "تم رفض الاقتران")
           }
-          refreshAll()
         }
-        .onFailure { err -> _uiState.update { it.copy(bannerMessage = err.message) } }
+        .onFailure { err ->
+          _uiState.update { it.copy(bannerMessage = translateCloudErrorArabic(err)) }
+        }
     }
   }
 
   fun unpairDevice(deviceId: String, onDone: () -> Unit) {
     viewModelScope.launch {
-      apiClient.unpairDevice(deviceId).onSuccess {
-        _uiState.update { it.copy(bannerMessage = "تم إلغاء ربط الجهاز وسحب صلاحيته") }
-        refreshAll()
+      cloudRepo.unpairDevice(deviceId).onSuccess {
+        cloudRepo.addAuditLog("MASTER", "UNPAIR_DEVICE", deviceId, "SUCCESS", deviceId)
+        _uiState.update { it.copy(bannerMessage = "تم إلغاء ربط الجهاز من حسابك السحابي") }
         onDone()
-      }.onFailure { err -> _uiState.update { it.copy(bannerMessage = err.message) } }
+      }.onFailure { err ->
+        _uiState.update { it.copy(bannerMessage = translateCloudErrorArabic(err)) }
+      }
     }
   }
 
   fun startRemoteSession(type: SessionType, onStarted: () -> Unit = {}) {
-    val target = _uiState.value.selectedDevice ?: return
+    val target = _uiState.value.selectedDevice ?: run {
+      _uiState.update { it.copy(commandFeedback = "اختر جهاز ORBIT NODE أولاً") }
+      return
+    }
     viewModelScope.launch {
-      apiClient.startSession(
-        StartSessionRequest(
-          masterDeviceId = _uiState.value.masterDeviceId,
-          nodeDeviceId = target.id,
-          type = type,
-          streamResolution = _uiState.value.streamQuality.label,
-          streamFps = _uiState.value.streamQuality.targetFps
-        )
+      cloudRepo.startSession(
+        masterDeviceId = _uiState.value.masterDeviceId,
+        nodeDeviceId = target.id,
+        type = type,
+        streamResolution = _uiState.value.streamQuality.label,
+        streamFps = _uiState.value.streamQuality.targetFps
       ).onSuccess { sess ->
-        _uiState.update { it.copy(activeSession = sess, commandFeedback = "الجلسة ${sess.type.name} نشطة") }
+        cloudRepo.addAuditLog("MASTER", "SESSION_STARTED_${type.name}", target.id, "SUCCESS", target.id)
+        _uiState.update { it.copy(activeSession = sess, commandFeedback = "الجلسة السحابية ${sess.type.name} نشطة الآن") }
         onStarted()
       }.onFailure { err ->
-        _uiState.update { it.copy(commandFeedback = err.message ?: "تعذّر بدء الجلسة") }
+        _uiState.update { it.copy(commandFeedback = translateCloudErrorArabic(err)) }
       }
     }
   }
@@ -365,15 +402,26 @@ class OrbitMasterViewModel(application: Application) : AndroidViewModel(applicat
     val sess = _uiState.value.activeSession ?: return
     viewModelScope.launch {
       sendCommand(RemoteCommandType.STOP_SESSION)
-      apiClient.stopSession(sess.id).onSuccess {
-        _uiState.update { it.copy(activeSession = null, cameraActive = false, micActive = false, commandFeedback = "تم إيقاف الجلسة") }
-        refreshAll()
+      cloudRepo.stopSession(sess.id).onSuccess {
+        _uiState.update {
+          it.copy(
+            activeSession = null,
+            cameraActive = false,
+            micActive = false,
+            commandFeedback = "تم إيقاف الجلسة السحابية"
+          )
+        }
+      }.onFailure { err ->
+        _uiState.update { it.copy(commandFeedback = translateCloudErrorArabic(err)) }
       }
     }
   }
 
   fun sendCommand(type: RemoteCommandType, params: Map<String, String> = emptyMap()) {
-    val target = _uiState.value.selectedDevice ?: return
+    val target = _uiState.value.selectedDevice ?: run {
+      _uiState.update { it.copy(commandFeedback = "لا يوجد جهاز ORBIT NODE محدد") }
+      return
+    }
     val sessionId = _uiState.value.activeSession?.id ?: "direct-${target.id}"
     val cmd = RemoteCommand(
       commandId = UUID.randomUUID().toString(),
@@ -386,11 +434,14 @@ class OrbitMasterViewModel(application: Application) : AndroidViewModel(applicat
       signature = "",
       params = params
     )
-    val sent = realtimeClient.sendSignedCommand(cmd, target.id)
-    _uiState.update {
-      it.copy(
-        commandFeedback = if (sent) "تم إرسال الأمر ${type.name}" else "الاتصال غير نشط — أعد الاتصال لإرسال ${type.name}"
-      )
+    viewModelScope.launch {
+      cloudRepo.dispatchCommand(cmd)
+        .onSuccess {
+          _uiState.update { it.copy(commandFeedback = "تم إرسال الأمر ${type.name} عبر السحابة") }
+        }
+        .onFailure { err ->
+          _uiState.update { it.copy(commandFeedback = translateCloudErrorArabic(err)) }
+        }
     }
   }
 
@@ -442,24 +493,19 @@ class OrbitMasterViewModel(application: Application) : AndroidViewModel(applicat
         _uiState.update { it.copy(bannerMessage = "الملف المختار فارغ أو غير قابل للقراءة") }
         return@launch
       }
-      transferManager.uploadBytesResumable(
-        deviceId = target.id,
-        fileName = name,
-        mimeType = mime,
-        bytes = bytes,
-        isPaused = { _uiState.value.transferPaused }
-      ) { progressRecord ->
-        _uiState.update { state ->
-          val others = state.fileTransfers.filterNot { it.id == progressRecord.id }
-          state.copy(fileTransfers = listOf(progressRecord) + others)
+      val sha = OrbitCryptoUtils.sha256Hex(bytes)
+      cloudRepo.recordCloudFileUpload(target.id, name, mime, bytes, sha)
+        .onSuccess { done ->
+          _uiState.update { state ->
+            state.copy(
+              fileTransfers = listOf(done) + state.fileTransfers.filterNot { it.id == done.id },
+              bannerMessage = "تم رفع ${done.fileName} سحابياً (SHA-256 سليم)"
+            )
+          }
         }
-      }.onSuccess { done ->
-        _uiState.update {
-          it.copy(bannerMessage = "تم نقل ${done.fileName} (التحقق SHA-256: ${if (done.integrityVerified) "سليم" else "قيد التحقق"})")
+        .onFailure { err ->
+          _uiState.update { it.copy(bannerMessage = err.message ?: translateCloudErrorArabic(err)) }
         }
-      }.onFailure { err ->
-        _uiState.update { it.copy(bannerMessage = err.message ?: "فشل نقل الملف") }
-      }
     }
   }
 
@@ -469,59 +515,31 @@ class OrbitMasterViewModel(application: Application) : AndroidViewModel(applicat
 
   fun saveDevicePolicy(policy: DevicePolicyConfig) {
     viewModelScope.launch {
-      apiClient.savePolicy(policy).onSuccess { saved ->
-        _uiState.update { it.copy(currentPolicy = saved, bannerMessage = "تم حفظ السياسة وإرسالها") }
-        sendCommand(RemoteCommandType.APPLY_DEVICE_POLICY, mapOf("policyJson" to OrbitJson.encodeToString(DevicePolicyConfig.serializer(), saved)))
+      cloudRepo.savePolicy(policy).onSuccess { saved ->
+        _uiState.update { it.copy(currentPolicy = saved, bannerMessage = "تم حفظ السياسة وإرسالها عبر السحابة") }
+        sendCommand(
+          RemoteCommandType.APPLY_DEVICE_POLICY,
+          mapOf("policyJson" to OrbitJson.encodeToString(DevicePolicyConfig.serializer(), saved))
+        )
       }.onFailure { err ->
-        _uiState.update { it.copy(bannerMessage = err.message) }
+        _uiState.update { it.copy(bannerMessage = translateCloudErrorArabic(err)) }
       }
     }
   }
 
   fun saveSettings(settings: UserSettingsRecord) {
     viewModelScope.launch {
-      updateServerUrl(settings.serverBaseUrl)
-      apiClient.updateSettings(settings).onSuccess { saved ->
-        _uiState.update { it.copy(settings = saved, streamQuality = saved.preferredStreamPreset, bannerMessage = "تم حفظ الإعدادات") }
+      cloudRepo.saveSettings(settings).onSuccess { saved ->
+        _uiState.update {
+          it.copy(
+            settings = saved,
+            streamQuality = saved.preferredStreamPreset,
+            bannerMessage = "تم حفظ الإعدادات في السحابة"
+          )
+        }
       }.onFailure { err ->
-        _uiState.update { it.copy(bannerMessage = err.message) }
+        _uiState.update { it.copy(bannerMessage = translateCloudErrorArabic(err)) }
       }
-    }
-  }
-
-  private suspend fun handleIncomingEnvelope(env: RealtimeEnvelope) {
-    when (env.type) {
-      SignalType.SCREEN_FRAME -> {
-        runCatching { OrbitJson.decodeFromString<ScreenFramePayload>(env.payloadJson) }.onSuccess { frame ->
-          val img = withContext(Dispatchers.Default) {
-            val raw = Base64.decode(frame.dataBase64, Base64.DEFAULT)
-            BitmapFactory.decodeByteArray(raw, 0, raw.size)?.asImageBitmap()
-          }
-          if (img != null) {
-            _uiState.update { it.copy(latestScreenFrame = img, frameSequence = frame.sequence) }
-          }
-        }
-      }
-      SignalType.COMMAND_RESULT -> {
-        runCatching { OrbitJson.decodeFromString<RemoteCommandResult>(env.payloadJson) }.onSuccess { res ->
-          val data = res.dataJson
-          if (!data.isNullOrBlank()) {
-            runCatching { OrbitJson.decodeFromString<List<InstalledAppRecord>>(data) }.onSuccess { apps ->
-              _uiState.update { it.copy(remoteApps = apps) }
-            }
-            runCatching { OrbitJson.decodeFromString<List<RemoteFileItem>>(data) }.onSuccess { files ->
-              _uiState.update { it.copy(remoteFiles = files) }
-            }
-          }
-          _uiState.update { it.copy(commandFeedback = res.message) }
-        }
-      }
-      SignalType.NOTIFICATION_EVENT -> {
-        runCatching { OrbitJson.decodeFromString<OrbitNotificationRecord>(env.payloadJson) }.onSuccess { n ->
-          _uiState.update { it.copy(notifications = listOf(n) + it.notifications) }
-        }
-      }
-      else -> Unit
     }
   }
 }

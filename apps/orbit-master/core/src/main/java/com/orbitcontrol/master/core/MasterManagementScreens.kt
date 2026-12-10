@@ -1,5 +1,6 @@
 package com.orbitcontrol.master.core
 
+import android.app.Application
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -14,12 +15,21 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import androidx.credentials.CredentialManager
+import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.lifecycle.viewmodel.initializer
+import androidx.lifecycle.viewmodel.viewModelFactory
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
+import com.google.firebase.Firebase
+import com.google.firebase.auth.FirebaseAuth
+import com.google.firebase.auth.auth
 import com.orbitcontrol.shared.models.*
+import com.orbitcontrol.shared.network.OrbitGoogleAuthHelper
 import com.orbitcontrol.shared.ui.*
 import com.orbitcontrol.shared.utils.OrbitFormatUtils
 
@@ -36,7 +46,9 @@ fun MasterFileManagerScreen(
   var selectedKind by remember { mutableStateOf<FileMediaKind?>(null) }
 
   LaunchedEffect(ui.selectedDevice?.id) {
-    vm.sendCommand(RemoteCommandType.REQUEST_FILES_LIST)
+    if (ui.selectedDevice != null) {
+      vm.sendCommand(RemoteCommandType.REQUEST_FILES_LIST)
+    }
   }
 
   Column(modifier = Modifier.fillMaxSize()) {
@@ -44,7 +56,7 @@ fun MasterFileManagerScreen(
       IconButton(onClick = onBack, modifier = Modifier.minimumInteractiveComponentSize()) {
         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "رجوع", tint = OrbitColors.TextPrimary)
       }
-      Text("مدير الملفات المصرح به", style = MaterialTheme.typography.headlineSmall, color = OrbitColors.TextPrimary)
+      Text("مدير الملفات السحابي", style = MaterialTheme.typography.headlineSmall, color = OrbitColors.TextPrimary)
     }
 
     LazyColumn(contentPadding = PaddingValues(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -60,6 +72,12 @@ fun MasterFileManagerScreen(
             onClick = { vm.sendCommand(RemoteCommandType.REQUEST_FILES_LIST) },
             modifier = Modifier.heightIn(min = 50.dp)
           ) { Text("تحديث") }
+        }
+      }
+
+      if (!ui.bannerMessage.isNullOrBlank()) {
+        item {
+          OrbitStatusPill(ui.bannerMessage, OrbitColors.CyanPulse)
         }
       }
 
@@ -120,7 +138,7 @@ fun MasterFileManagerScreen(
           OrbitEmptyState(
             Icons.Default.FolderShared,
             "لا توجد ملفات عن بُعد",
-            "تأكد من تحديد مجلد SAF مصرح به على ORBIT NODE ووجود اتصال نشط."
+            "تأكد من تشغيل ORBIT NODE وتفويض مجلد SAF للمشاركة السحابية."
           )
         }
       } else {
@@ -152,7 +170,9 @@ fun MasterAppManagerScreen(
 ) {
   var search by remember { mutableStateOf("") }
   LaunchedEffect(ui.selectedDevice?.id) {
-    vm.sendCommand(RemoteCommandType.REQUEST_APPS_LIST)
+    if (ui.selectedDevice != null) {
+      vm.sendCommand(RemoteCommandType.REQUEST_APPS_LIST)
+    }
   }
 
   Column(modifier = Modifier.fillMaxSize()) {
@@ -175,7 +195,7 @@ fun MasterAppManagerScreen(
       }
       if (list.isEmpty()) {
         item {
-          OrbitEmptyState(Icons.Default.Apps, "لا توجد قائمة تطبيقات محمّلة", "اضغط مزامنة أثناء الاتصال بجهاز ORBIT NODE لاستعراض التطبيقات المثبتة.")
+          OrbitEmptyState(Icons.Default.Apps, "لا توجد قائمة تطبيقات محمّلة", "اضغط مزامنة أثناء اتصال ORBIT NODE بالإنترنت لاستعراض التطبيقات المثبتة.")
         }
       } else {
         items(list, key = { it.packageName }) { app ->
@@ -386,8 +406,7 @@ fun MasterActivityLogsScreen(ui: OrbitMasterUiState, onBack: () -> Unit) {
 
 @Composable
 fun MasterSettingsScreen(ui: OrbitMasterUiState, vm: OrbitMasterViewModel, onBack: () -> Unit, onOpenAccount: () -> Unit) {
-  val cur = ui.settings ?: UserSettingsRecord(ui.currentUser?.id.orEmpty(), ui.serverUrl)
-  var serverUrl by remember(ui.serverUrl) { mutableStateOf(ui.serverUrl) }
+  val cur = ui.settings ?: UserSettingsRecord(ui.currentUser?.id.orEmpty(), "cloud://firestore")
   var preset by remember(cur.preferredStreamPreset) { mutableStateOf(cur.preferredStreamPreset) }
   var autoReconnect by remember(cur.autoReconnectEnabled) { mutableStateOf(cur.autoReconnectEnabled) }
   var requireApproval by remember(cur.requireSessionApprovalOnNode) { mutableStateOf(cur.requireSessionApprovalOnNode) }
@@ -403,7 +422,11 @@ fun MasterSettingsScreen(ui: OrbitMasterUiState, vm: OrbitMasterViewModel, onBac
 
     LazyColumn(contentPadding = PaddingValues(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
       item {
-        OutlinedTextField(value = serverUrl, onValueChange = { serverUrl = it }, label = { Text("رابط خادم ORBIT الخلفي") }, modifier = Modifier.fillMaxWidth())
+        OrbitGlassCard(borderColor = OrbitColors.EmeraldOnline) {
+          Text("وضع التشغيل: السحابة العالمية عبر الإنترنت", style = MaterialTheme.typography.titleMedium, color = OrbitColors.EmeraldOnline)
+          Spacer(Modifier.height(4.dp))
+          Text("المزامنة المباشرة مفعّلة تلقائياً عبر Cloud Firestore بين جميع أجهزتك بدون خادم خارجي.", style = MaterialTheme.typography.bodyMedium, color = OrbitColors.TextSecondary)
+        }
       }
       item {
         OrbitGlassCard {
@@ -427,13 +450,16 @@ fun MasterSettingsScreen(ui: OrbitMasterUiState, vm: OrbitMasterViewModel, onBac
           }
         }
       }
+      if (!ui.bannerMessage.isNullOrBlank()) {
+        item { OrbitStatusPill(ui.bannerMessage, OrbitColors.CyanPulse) }
+      }
       item {
         OrbitGradientButton(
           text = "حفظ الإعدادات",
           onClick = {
             vm.saveSettings(
               cur.copy(
-                serverBaseUrl = serverUrl.trim(),
+                serverBaseUrl = "cloud://firestore",
                 preferredStreamPreset = preset,
                 autoReconnectEnabled = autoReconnect,
                 requireSessionApprovalOnNode = requireApproval,
@@ -465,7 +491,7 @@ fun MasterAccountManagementScreen(ui: OrbitMasterUiState, onBack: () -> Unit, on
     Column(modifier = Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
       OrbitGlassCard {
         Text(ui.currentUser?.displayName ?: "المالك", style = MaterialTheme.typography.headlineSmall, color = OrbitColors.TextPrimary)
-        Text(ui.currentUser?.email ?: "غير مسجل الدخول", style = MaterialTheme.typography.bodyLarge, color = OrbitColors.CyanPulse)
+        Text(ui.currentUser?.email ?: "حساب Google", style = MaterialTheme.typography.bodyLarge, color = OrbitColors.CyanPulse)
         Spacer(Modifier.height(6.dp))
         Text("معرّف الجهاز الرئيسي UUID: ${ui.masterDeviceId}", style = MaterialTheme.typography.labelSmall, color = OrbitColors.TextSecondary)
       }
@@ -481,7 +507,123 @@ fun MasterAccountManagementScreen(ui: OrbitMasterUiState, onBack: () -> Unit, on
 }
 
 @Composable
-fun OrbitMasterRoot(vm: OrbitMasterViewModel) {
+fun OrbitMasterRoot(
+  webClientId: String,
+  databaseId: String
+) {
+  val context = LocalContext.current
+  val scope = rememberCoroutineScope()
+  val credentialManager = remember(context) { CredentialManager.create(context) }
+
+  var currentUser by remember { mutableStateOf(runCatching { Firebase.auth.currentUser }.getOrNull()) }
+
+  DisposableEffect(Unit) {
+    val authInstance = runCatching { Firebase.auth }.getOrNull()
+    val listener = FirebaseAuth.AuthStateListener { auth ->
+      currentUser = auth.currentUser
+    }
+    authInstance?.addAuthStateListener(listener)
+    onDispose {
+      authInstance?.removeAuthStateListener(listener)
+    }
+  }
+
+  LaunchedEffect(Unit) {
+    if (currentUser == null && webClientId.isNotBlank()) {
+      OrbitGoogleAuthHelper.attemptAutoSignIn(
+        context = context,
+        credentialManager = credentialManager,
+        webClientId = webClientId,
+        scope = scope,
+        onAuthSuccess = { currentUser = runCatching { Firebase.auth.currentUser }.getOrNull() },
+        onUnauthenticated = {}
+      )
+    }
+  }
+
+  OrbitControlTheme {
+    OrbitBackdrop {
+      if (currentUser == null) {
+        MasterUnauthenticatedNav(
+          webClientId = webClientId,
+          onAuthSuccess = { currentUser = runCatching { Firebase.auth.currentUser }.getOrNull() }
+        )
+      } else {
+        val user = currentUser!!
+        val uid = user.uid
+        key(uid) {
+          val vm: OrbitMasterViewModel = viewModel(
+            key = uid,
+            factory = viewModelFactory {
+              initializer {
+                OrbitMasterViewModel(
+                  appContext = context.applicationContext as Application,
+                  databaseId = databaseId,
+                  ownerUid = uid,
+                  ownerEmail = user.email.orEmpty(),
+                  ownerDisplayName = user.displayName ?: "مالك ORBIT"
+                )
+              }
+            }
+          )
+          OrbitMasterAuthenticatedHost(
+            vm = vm,
+            onSignOut = {
+              OrbitGoogleAuthHelper.signOut(
+                credentialManager = credentialManager,
+                scope = scope,
+                onPreSignOut = { vm.stopCloudListeners() },
+                onSignOutComplete = { currentUser = null }
+              )
+            }
+          )
+        }
+      }
+    }
+  }
+}
+
+@Composable
+private fun MasterUnauthenticatedNav(
+  webClientId: String,
+  onAuthSuccess: () -> Unit
+) {
+  val nav = rememberNavController()
+  NavHost(
+    navController = nav,
+    startDestination = MasterRoute.Splash,
+    modifier = Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)
+  ) {
+    composable<MasterRoute.Splash> {
+      MasterSplashScreen(isAuthenticated = false) {
+        nav.navigate(MasterRoute.Onboarding) {
+          popUpTo<MasterRoute.Splash> { inclusive = true }
+        }
+      }
+    }
+    composable<MasterRoute.Onboarding> {
+      MasterOnboardingScreen(
+        webClientId = webClientId,
+        onAuthSuccess = onAuthSuccess,
+        onOpenDetailsLogin = { nav.navigate(MasterRoute.Login) }
+      )
+    }
+    composable<MasterRoute.Login> {
+      BackHandler { nav.popBackStack() }
+      MasterLoginScreen(
+        webClientId = webClientId,
+        onBack = { nav.popBackStack() },
+        onAuthSuccess = onAuthSuccess
+      )
+    }
+  }
+}
+
+@Composable
+private fun OrbitMasterAuthenticatedHost(
+  vm: OrbitMasterViewModel,
+  onSignOut: () -> Unit
+) {
   val nav = rememberNavController()
   val ui by vm.uiState.collectAsState()
   val conn by vm.connectionQuality.collectAsState()
@@ -489,232 +631,176 @@ fun OrbitMasterRoot(vm: OrbitMasterViewModel) {
   val backStack by nav.currentBackStackEntryAsState()
   val currentRoute = backStack?.destination?.route.orEmpty()
 
-  val showBottomBar = ui.isAuthenticated && (
-    currentRoute.contains("Dashboard") ||
-      currentRoute.contains("Devices") ||
-      currentRoute.contains("RemoteControl") ||
-      currentRoute.contains("FileManager") ||
-      currentRoute.contains("Settings")
-    )
+  val showBottomBar = currentRoute.contains("Dashboard") ||
+    currentRoute.contains("Devices") ||
+    currentRoute.contains("RemoteControl") ||
+    currentRoute.contains("FileManager") ||
+    currentRoute.contains("Settings")
 
-  OrbitControlTheme {
-    OrbitBackdrop {
-      BoxWithConstraints(modifier = Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)) {
-        val isExpanded = maxWidth >= 700.dp
-        Scaffold(
-          containerColor = Color.Transparent,
-          bottomBar = {
-            if (showBottomBar && !isExpanded) {
-              NavigationBar(containerColor = OrbitColors.DeepSpace.copy(alpha = 0.94f)) {
-                val items = listOf(
-                  Triple(MasterRoute.Dashboard, "الرئيسية", Icons.Default.Dashboard),
-                  Triple(MasterRoute.Devices, "الأجهزة", Icons.Default.Devices),
-                  Triple(MasterRoute.RemoteControl, "التحكم", Icons.Default.Gamepad),
-                  Triple(MasterRoute.FileManager, "الملفات", Icons.Default.Folder),
-                  Triple(MasterRoute.Settings, "الإعدادات", Icons.Default.Settings)
-                )
-                items.forEach { (route, label, icon) ->
-                  val selected = currentRoute.contains(route::class.simpleName ?: "")
-                  NavigationBarItem(
-                    selected = selected,
-                    onClick = { nav.navigate(route) { launchSingleTop = true } },
-                    icon = { Icon(icon, contentDescription = label) },
-                    label = { Text(label) }
-                  )
-                }
-              }
+  BoxWithConstraints(modifier = Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)) {
+    val isExpanded = maxWidth >= 700.dp
+    Scaffold(
+      containerColor = Color.Transparent,
+      bottomBar = {
+        if (showBottomBar && !isExpanded) {
+          NavigationBar(containerColor = OrbitColors.DeepSpace.copy(alpha = 0.94f)) {
+            val items = listOf(
+              Triple(MasterRoute.Dashboard, "الرئيسية", Icons.Default.Dashboard),
+              Triple(MasterRoute.Devices, "الأجهزة", Icons.Default.Devices),
+              Triple(MasterRoute.RemoteControl, "التحكم", Icons.Default.Gamepad),
+              Triple(MasterRoute.FileManager, "الملفات", Icons.Default.Folder),
+              Triple(MasterRoute.Settings, "الإعدادات", Icons.Default.Settings)
+            )
+            items.forEach { (route, label, icon) ->
+              val selected = currentRoute.contains(route::class.simpleName ?: "")
+              NavigationBarItem(
+                selected = selected,
+                onClick = { nav.navigate(route) { launchSingleTop = true } },
+                icon = { Icon(icon, contentDescription = label) },
+                label = { Text(label) }
+              )
             }
           }
-        ) { innerPadding ->
-          Row(modifier = Modifier.fillMaxSize().padding(innerPadding)) {
-            if (showBottomBar && isExpanded) {
-              NavigationRail(containerColor = OrbitColors.DeepSpace.copy(alpha = 0.94f)) {
-                val items = listOf(
-                  Triple(MasterRoute.Dashboard, "الرئيسية", Icons.Default.Dashboard),
-                  Triple(MasterRoute.Devices, "الأجهزة", Icons.Default.Devices),
-                  Triple(MasterRoute.RemoteControl, "التحكم", Icons.Default.Gamepad),
-                  Triple(MasterRoute.FileManager, "الملفات", Icons.Default.Folder),
-                  Triple(MasterRoute.Settings, "الإعدادات", Icons.Default.Settings)
-                )
-                items.forEach { (route, label, icon) ->
-                  val selected = currentRoute.contains(route::class.simpleName ?: "")
-                  NavigationRailItem(
-                    selected = selected,
-                    onClick = { nav.navigate(route) { launchSingleTop = true } },
-                    icon = { Icon(icon, contentDescription = label) },
-                    label = { Text(label) }
-                  )
-                }
-              }
+        }
+      }
+    ) { innerPadding ->
+      Row(modifier = Modifier.fillMaxSize().padding(innerPadding)) {
+        if (showBottomBar && isExpanded) {
+          NavigationRail(containerColor = OrbitColors.DeepSpace.copy(alpha = 0.94f)) {
+            val items = listOf(
+              Triple(MasterRoute.Dashboard, "الرئيسية", Icons.Default.Dashboard),
+              Triple(MasterRoute.Devices, "الأجهزة", Icons.Default.Devices),
+              Triple(MasterRoute.RemoteControl, "التحكم", Icons.Default.Gamepad),
+              Triple(MasterRoute.FileManager, "الملفات", Icons.Default.Folder),
+              Triple(MasterRoute.Settings, "الإعدادات", Icons.Default.Settings)
+            )
+            items.forEach { (route, label, icon) ->
+              val selected = currentRoute.contains(route::class.simpleName ?: "")
+              NavigationRailItem(
+                selected = selected,
+                onClick = { nav.navigate(route) { launchSingleTop = true } },
+                icon = { Icon(icon, contentDescription = label) },
+                label = { Text(label) }
+              )
             }
+          }
+        }
 
-            NavHost(
-              navController = nav,
-              startDestination = MasterRoute.Splash,
-              modifier = Modifier.weight(1f).fillMaxHeight()
-            ) {
-              composable<MasterRoute.Splash> {
-                MasterSplashScreen(ui.isAuthenticated) { authed ->
-                  nav.navigate(if (authed) MasterRoute.Dashboard else MasterRoute.Onboarding) {
-                    popUpTo<MasterRoute.Splash> { inclusive = true }
-                  }
-                }
-              }
-              composable<MasterRoute.Onboarding> {
-                MasterOnboardingScreen(
-                  onGetStarted = { nav.navigate(MasterRoute.Register) },
-                  onSignIn = { nav.navigate(MasterRoute.Login) }
-                )
-              }
-              composable<MasterRoute.Login> {
-                BackHandler { nav.popBackStack() }
-                MasterLoginScreen(
-                  ui = ui,
-                  onBack = { nav.popBackStack() },
-                  onLogin = { srv, email, pass ->
-                    vm.updateServerUrl(srv)
-                    vm.login(email, pass) {
-                      nav.navigate(MasterRoute.Dashboard) {
-                        popUpTo(0) { inclusive = true }
-                      }
-                    }
-                  },
-                  onGoRegister = { nav.navigate(MasterRoute.Register) }
-                )
-              }
-              composable<MasterRoute.Register> {
-                BackHandler { nav.popBackStack() }
-                MasterRegisterScreen(
-                  ui = ui,
-                  onBack = { nav.popBackStack() },
-                  onRegister = { srv, name, email, pass ->
-                    vm.updateServerUrl(srv)
-                    vm.register(email, pass, name) {
-                      nav.navigate(MasterRoute.Dashboard) {
-                        popUpTo(0) { inclusive = true }
-                      }
-                    }
-                  }
-                )
-              }
-              composable<MasterRoute.Dashboard> {
-                MasterDashboardScreen(
-                  ui = ui,
-                  connectionQuality = conn,
-                  latencyMs = latency,
-                  onRefresh = { vm.refreshAll() },
-                  onSelectDevice = { id ->
-                    vm.selectDevice(id)
-                    nav.navigate(MasterRoute.DeviceDetails)
-                  },
-                  onOpenAddDevice = { nav.navigate(MasterRoute.AddDevice) },
-                  onOpenRemoteControl = { nav.navigate(MasterRoute.RemoteControl) },
-                  onOpenScreenViewer = { nav.navigate(MasterRoute.ScreenViewer) },
-                  onOpenFiles = { nav.navigate(MasterRoute.FileManager) },
-                  onOpenApps = { nav.navigate(MasterRoute.AppManager) },
-                  onOpenNotifications = { nav.navigate(MasterRoute.Notifications) },
-                  onOpenLogs = { nav.navigate(MasterRoute.ActivityLogs) },
-                  onOpenSettings = { nav.navigate(MasterRoute.Settings) }
-                )
-              }
-              composable<MasterRoute.Devices> {
-                MasterDevicesScreen(
-                  ui = ui,
-                  onSelectDevice = { id ->
-                    vm.selectDevice(id)
-                    nav.navigate(MasterRoute.DeviceDetails)
-                  },
-                  onAddDevice = { nav.navigate(MasterRoute.AddDevice) }
-                )
-              }
-              composable<MasterRoute.AddDevice> {
-                BackHandler { nav.popBackStack() }
-                MasterAddDeviceScreen(
-                  ui = ui,
-                  onBack = { nav.popBackStack() },
-                  onGenerateToken = { mode -> vm.generatePairingQr(mode) },
-                  onApproveNode = { id, ok -> vm.approveClaimedPairing(id, ok) }
-                )
-              }
-              composable<MasterRoute.DeviceDetails> {
-                BackHandler { nav.popBackStack() }
-                MasterDeviceDetailsScreen(
-                  ui = ui,
-                  onBack = { nav.popBackStack() },
-                  onStartRemoteControl = {
-                    vm.startRemoteSession(SessionType.REMOTE_CONTROL) { nav.navigate(MasterRoute.RemoteControl) }
-                  },
-                  onStartScreenShare = {
-                    vm.startRemoteSession(SessionType.SCREEN_SHARE) { nav.navigate(MasterRoute.ScreenViewer) }
-                  },
-                  onOpenFiles = { nav.navigate(MasterRoute.FileManager) },
-                  onOpenApps = { nav.navigate(MasterRoute.AppManager) },
-                  onOpenPermissions = { nav.navigate(MasterRoute.Permissions) },
-                  onOpenPolicies = { nav.navigate(MasterRoute.DevicePolicies) },
-                  onUnpair = { id -> vm.unpairDevice(id) { nav.popBackStack() } }
-                )
-              }
-              composable<MasterRoute.RemoteControl> {
-                BackHandler { nav.popBackStack() }
-                MasterRemoteControlScreen(
-                  ui = ui,
-                  vm = vm,
-                  onBack = { nav.popBackStack() },
-                  onOpenScreenViewer = { nav.navigate(MasterRoute.ScreenViewer) }
-                )
-              }
-              composable<MasterRoute.ScreenViewer> {
-                BackHandler { nav.popBackStack() }
-                MasterScreenViewerScreen(ui = ui, vm = vm, onBack = { nav.popBackStack() })
-              }
-              composable<MasterRoute.FileManager> {
-                BackHandler { nav.popBackStack() }
-                MasterFileManagerScreen(ui = ui, vm = vm, onBack = { nav.popBackStack() })
-              }
-              composable<MasterRoute.AppManager> {
-                BackHandler { nav.popBackStack() }
-                MasterAppManagerScreen(ui = ui, vm = vm, onBack = { nav.popBackStack() })
-              }
-              composable<MasterRoute.Permissions> {
-                BackHandler { nav.popBackStack() }
-                MasterPermissionsScreen(ui = ui, onBack = { nav.popBackStack() })
-              }
-              composable<MasterRoute.DevicePolicies> {
-                BackHandler { nav.popBackStack() }
-                MasterDevicePoliciesScreen(ui = ui, vm = vm, onBack = { nav.popBackStack() })
-              }
-              composable<MasterRoute.Notifications> {
-                BackHandler { nav.popBackStack() }
-                MasterNotificationsScreen(ui = ui, onBack = { nav.popBackStack() })
-              }
-              composable<MasterRoute.ActivityLogs> {
-                BackHandler { nav.popBackStack() }
-                MasterActivityLogsScreen(ui = ui, onBack = { nav.popBackStack() })
-              }
-              composable<MasterRoute.Settings> {
-                BackHandler { nav.popBackStack() }
-                MasterSettingsScreen(
-                  ui = ui,
-                  vm = vm,
-                  onBack = { nav.popBackStack() },
-                  onOpenAccount = { nav.navigate(MasterRoute.AccountManagement) }
-                )
-              }
-              composable<MasterRoute.AccountManagement> {
-                BackHandler { nav.popBackStack() }
-                MasterAccountManagementScreen(
-                  ui = ui,
-                  onBack = { nav.popBackStack() },
-                  onLogout = {
-                    vm.logout {
-                      nav.navigate(MasterRoute.Onboarding) {
-                        popUpTo(0) { inclusive = true }
-                      }
-                    }
-                  }
-                )
-              }
-            }
+        NavHost(
+          navController = nav,
+          startDestination = MasterRoute.Dashboard,
+          modifier = Modifier.weight(1f).fillMaxHeight()
+        ) {
+          composable<MasterRoute.Dashboard> {
+            MasterDashboardScreen(
+              ui = ui,
+              connectionQuality = conn,
+              latencyMs = latency,
+              onRefresh = { vm.refreshAll() },
+              onSelectDevice = { id ->
+                vm.selectDevice(id)
+                nav.navigate(MasterRoute.DeviceDetails)
+              },
+              onOpenAddDevice = { nav.navigate(MasterRoute.AddDevice) },
+              onOpenRemoteControl = { nav.navigate(MasterRoute.RemoteControl) },
+              onOpenScreenViewer = { nav.navigate(MasterRoute.ScreenViewer) },
+              onOpenFiles = { nav.navigate(MasterRoute.FileManager) },
+              onOpenApps = { nav.navigate(MasterRoute.AppManager) },
+              onOpenNotifications = { nav.navigate(MasterRoute.Notifications) },
+              onOpenLogs = { nav.navigate(MasterRoute.ActivityLogs) },
+              onOpenSettings = { nav.navigate(MasterRoute.Settings) }
+            )
+          }
+          composable<MasterRoute.Devices> {
+            MasterDevicesScreen(
+              ui = ui,
+              onSelectDevice = { id ->
+                vm.selectDevice(id)
+                nav.navigate(MasterRoute.DeviceDetails)
+              },
+              onAddDevice = { nav.navigate(MasterRoute.AddDevice) }
+            )
+          }
+          composable<MasterRoute.AddDevice> {
+            BackHandler { nav.popBackStack() }
+            MasterAddDeviceScreen(
+              ui = ui,
+              onBack = { nav.popBackStack() },
+              onGenerateToken = { mode -> vm.generatePairingQr(mode) },
+              onApproveNode = { id, ok -> vm.approveClaimedPairing(id, ok) }
+            )
+          }
+          composable<MasterRoute.DeviceDetails> {
+            BackHandler { nav.popBackStack() }
+            MasterDeviceDetailsScreen(
+              ui = ui,
+              onBack = { nav.popBackStack() },
+              onStartRemoteControl = {
+                vm.startRemoteSession(SessionType.REMOTE_CONTROL) { nav.navigate(MasterRoute.RemoteControl) }
+              },
+              onStartScreenShare = {
+                vm.startRemoteSession(SessionType.SCREEN_SHARE) { nav.navigate(MasterRoute.ScreenViewer) }
+              },
+              onOpenFiles = { nav.navigate(MasterRoute.FileManager) },
+              onOpenApps = { nav.navigate(MasterRoute.AppManager) },
+              onOpenPermissions = { nav.navigate(MasterRoute.Permissions) },
+              onOpenPolicies = { nav.navigate(MasterRoute.DevicePolicies) },
+              onUnpair = { id -> vm.unpairDevice(id) { nav.popBackStack() } }
+            )
+          }
+          composable<MasterRoute.RemoteControl> {
+            BackHandler { nav.popBackStack() }
+            MasterRemoteControlScreen(
+              ui = ui,
+              vm = vm,
+              onBack = { nav.popBackStack() },
+              onOpenScreenViewer = { nav.navigate(MasterRoute.ScreenViewer) }
+            )
+          }
+          composable<MasterRoute.ScreenViewer> {
+            BackHandler { nav.popBackStack() }
+            MasterScreenViewerScreen(ui = ui, vm = vm, onBack = { nav.popBackStack() })
+          }
+          composable<MasterRoute.FileManager> {
+            BackHandler { nav.popBackStack() }
+            MasterFileManagerScreen(ui = ui, vm = vm, onBack = { nav.popBackStack() })
+          }
+          composable<MasterRoute.AppManager> {
+            BackHandler { nav.popBackStack() }
+            MasterAppManagerScreen(ui = ui, vm = vm, onBack = { nav.popBackStack() })
+          }
+          composable<MasterRoute.Permissions> {
+            BackHandler { nav.popBackStack() }
+            MasterPermissionsScreen(ui = ui, onBack = { nav.popBackStack() })
+          }
+          composable<MasterRoute.DevicePolicies> {
+            BackHandler { nav.popBackStack() }
+            MasterDevicePoliciesScreen(ui = ui, vm = vm, onBack = { nav.popBackStack() })
+          }
+          composable<MasterRoute.Notifications> {
+            BackHandler { nav.popBackStack() }
+            MasterNotificationsScreen(ui = ui, onBack = { nav.popBackStack() })
+          }
+          composable<MasterRoute.ActivityLogs> {
+            BackHandler { nav.popBackStack() }
+            MasterActivityLogsScreen(ui = ui, onBack = { nav.popBackStack() })
+          }
+          composable<MasterRoute.Settings> {
+            BackHandler { nav.popBackStack() }
+            MasterSettingsScreen(
+              ui = ui,
+              vm = vm,
+              onBack = { nav.popBackStack() },
+              onOpenAccount = { nav.navigate(MasterRoute.AccountManagement) }
+            )
+          }
+          composable<MasterRoute.AccountManagement> {
+            BackHandler { nav.popBackStack() }
+            MasterAccountManagementScreen(
+              ui = ui,
+              onBack = { nav.popBackStack() },
+              onLogout = onSignOut
+            )
           }
         }
       }

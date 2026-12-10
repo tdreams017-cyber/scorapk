@@ -8,10 +8,13 @@ import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
-import androidx.lifecycle.viewmodel.compose.viewModel
+import com.orbitcontrol.shared.models.ConnectionQuality
+import com.orbitcontrol.shared.models.DeviceRecord
+import com.orbitcontrol.shared.models.DeviceRole
+import com.orbitcontrol.shared.models.DeviceTelemetry
+import com.orbitcontrol.shared.models.OemVendor
 import com.orbitcontrol.shared.ui.generateQrImageBitmap
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -33,10 +36,9 @@ class OrbitMasterTest {
   }
 
   @Test
-  fun onboarding_navigatesToLoginScreen() {
+  fun onboarding_navigatesToCloudGoogleLoginScreen() {
     composeRule.setContent {
-      val vm: OrbitMasterViewModel = viewModel()
-      OrbitMasterRoot(vm)
+      OrbitMasterRoot(webClientId = "", databaseId = "test-db")
     }
     composeRule.waitForIdle()
     composeRule.mainClock.advanceTimeBy(1_200L)
@@ -58,24 +60,43 @@ class OrbitMasterTest {
   }
 
   @Test
-  fun viewModel_updatesServerUrlAndDefaultsUnauthenticated() {
-    val ctx = androidx.test.core.app.ApplicationProvider.getApplicationContext<android.app.Application>()
-    val vm = OrbitMasterViewModel(ctx)
-    assertFalse(vm.uiState.value.isAuthenticated)
-    vm.updateServerUrl("https://orbit.example.com:8443/")
-    assertEquals("https://orbit.example.com:8443", vm.uiState.value.serverUrl)
-  }
-
-  @Test
-  fun embeddedServer_registersAndLogsInUserSuccessfully() = kotlinx.coroutines.runBlocking {
-    val ctx = androidx.test.core.app.ApplicationProvider.getApplicationContext<android.app.Application>()
-    val port = OrbitEmbeddedServer.ensureStarted(ctx)
-    val api = com.orbitcontrol.shared.network.OrbitApiClient("http://127.0.0.1:$port")
-    val email = "worm_${System.currentTimeMillis()}@example.com"
-    val reg = api.register(com.orbitcontrol.shared.models.RegisterRequest(email, "SecretPass123", "WORM"))
-    org.junit.Assert.assertTrue(reg.isSuccess)
-    val login = api.login(com.orbitcontrol.shared.models.LoginRequest(email, "SecretPass123"))
-    org.junit.Assert.assertTrue(login.isSuccess)
-    assertEquals(email, login.getOrThrow().user.email)
+  fun uiState_prefersNodeOverMasterWhenNoExplicitSelection() {
+    val master = DeviceRecord(
+      id = "master-1",
+      ownerUserId = "u1",
+      deviceName = "Master",
+      manufacturer = "Google",
+      model = "Pixel",
+      oemVendor = OemVendor.OTHER,
+      androidVersion = "14",
+      sdkInt = 34,
+      nodeAppVersion = "1.0",
+      role = DeviceRole.MASTER,
+      isOnline = true,
+      connectionQuality = ConnectionQuality.EXCELLENT,
+      latencyMs = 15,
+      lastSeenEpochMs = 1L,
+      screenSharingActive = false,
+      publicKeyFingerprint = "fp",
+      telemetry = DeviceTelemetry(
+        batteryPercent = 100,
+        isCharging = false,
+        storageUsedBytes = 0L,
+        storageTotalBytes = 0L,
+        ramUsedMb = 0L,
+        ramTotalMb = 0L,
+        networkType = "Wi-Fi",
+        wifiEnabled = true,
+        bluetoothEnabled = true,
+        gpsEnabled = true,
+        volumeLevelPercent = 70,
+        brightnessPercent = 80,
+        screenWidthPx = 1080,
+        screenHeightPx = 1920
+      )
+    )
+    val node = master.copy(id = "node-1", deviceName = "Node", role = DeviceRole.NODE)
+    val state = OrbitMasterUiState(devices = listOf(master, node))
+    assertEquals("node-1", state.selectedDevice?.id)
   }
 }

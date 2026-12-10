@@ -4,17 +4,16 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
-import androidx.lifecycle.viewmodel.compose.viewModel
 import com.orbitcontrol.master.core.OrbitMasterRoot
-import com.orbitcontrol.master.core.OrbitMasterViewModel
 
 class MainActivity : ComponentActivity() {
   override fun onCreate(savedInstanceState: Bundle?) {
     super.onCreate(savedInstanceState)
     enableEdgeToEdge()
+    val webClientId = getString(R.string.default_web_client_id)
+    val databaseId = getString(R.string.firestore_database_id)
     setContent {
-      val vm: OrbitMasterViewModel = viewModel()
-      OrbitMasterRoot(vm)
+      OrbitMasterRoot(webClientId = webClientId, databaseId = databaseId)
     }
   }
 }

@@ -2,15 +2,16 @@ package com.orbitcontrol.node
 
 import android.content.Context
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasScrollToNodeAction
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
-import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.compose.ui.test.performScrollToNode
 import androidx.test.core.app.ApplicationProvider
 import com.orbitcontrol.node.engine.CapabilityDetectionEngine
 import com.orbitcontrol.node.engine.NodeTelemetryCollector
 import com.orbitcontrol.node.engine.PermissionManagementEngine
 import com.orbitcontrol.node.ui.OrbitNodeRoot
-import com.orbitcontrol.node.ui.OrbitNodeViewModel
 import com.orbitcontrol.shared.models.CapabilityKey
 import com.orbitcontrol.shared.models.PermissionCategory
 import org.junit.Assert.*
@@ -21,7 +22,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [36])
+@Config(sdk = [36], qualifiers = "w412dp-h915dp")
 class OrbitNodeTest {
 
   @get:Rule
@@ -55,13 +56,13 @@ class OrbitNodeTest {
   }
 
   @Test
-  fun nodeWelcomeScreen_rendersPairingAndRegistrationActions() {
+  fun nodeWelcomeScreen_rendersCloudGoogleSignInAction() {
     composeRule.setContent {
-      val vm: OrbitNodeViewModel = viewModel()
-      OrbitNodeRoot(vm)
+      OrbitNodeRoot(webClientId = "", databaseId = "test-db")
     }
     composeRule.waitForIdle()
-    composeRule.onNodeWithTag("node_scan_qr_button").assertIsDisplayed()
-    composeRule.onNodeWithTag("node_register_button").assertIsDisplayed()
+    composeRule.onNode(hasScrollToNodeAction())
+      .performScrollToNode(hasTestTag("node_google_signin_button"))
+    composeRule.onNodeWithTag("node_google_signin_button").assertIsDisplayed()
   }
 }

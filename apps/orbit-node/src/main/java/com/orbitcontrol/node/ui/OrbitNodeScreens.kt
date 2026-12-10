@@ -1,6 +1,7 @@
 package com.orbitcontrol.node.ui
 
 import android.Manifest
+import android.app.Application
 import android.content.Context
 import android.content.pm.PackageManager
 import android.media.projection.MediaProjectionManager
@@ -26,28 +27,33 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
+import androidx.credentials.CredentialManager
+import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.lifecycle.viewmodel.initializer
+import androidx.lifecycle.viewmodel.viewModelFactory
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
+import com.google.firebase.Firebase
+import com.google.firebase.auth.FirebaseAuth
+import com.google.firebase.auth.auth
 import com.orbitcontrol.node.services.OrbitNodeRuntime
 import com.orbitcontrol.node.services.OrbitScreenShareService
 import com.orbitcontrol.shared.models.ConnectionQuality
 import com.orbitcontrol.shared.models.PermissionCategory
+import com.orbitcontrol.shared.network.OrbitGoogleAuthHelper
 import com.orbitcontrol.shared.ui.*
 import com.orbitcontrol.shared.utils.OemCompatibilityProfile
 import com.orbitcontrol.shared.utils.OrbitFormatUtils
 import kotlinx.serialization.Serializable
 
 @Serializable sealed interface NodeRoute {
-  @Serializable data object Welcome : NodeRoute
-  @Serializable data object DeviceRegistration : NodeRoute
+  @Serializable data object ConnectionStatus : NodeRoute
   @Serializable data object QrPairing : NodeRoute
   @Serializable data object PairingApproval : NodeRoute
   @Serializable data object PermissionSetup : NodeRoute
-  @Serializable data object ConnectionStatus : NodeRoute
   @Serializable data object ActiveSession : NodeRoute
   @Serializable data object PrivacyControls : NodeRoute
   @Serializable data object ActivityHistory : NodeRoute
@@ -56,7 +62,177 @@ import kotlinx.serialization.Serializable
 }
 
 @Composable
-fun OrbitNodeRoot(vm: OrbitNodeViewModel) {
+fun OrbitNodeRoot(
+  webClientId: String,
+  databaseId: String
+) {
+  val context = LocalContext.current
+  val scope = rememberCoroutineScope()
+  val credentialManager = remember(context) { CredentialManager.create(context) }
+
+  var currentUser by remember { mutableStateOf(runCatching { Firebase.auth.currentUser }.getOrNull()) }
+
+  DisposableEffect(Unit) {
+    val authInstance = runCatching { Firebase.auth }.getOrNull()
+    val listener = FirebaseAuth.AuthStateListener { auth ->
+      currentUser = auth.currentUser
+    }
+    authInstance?.addAuthStateListener(listener)
+    onDispose {
+      authInstance?.removeAuthStateListener(listener)
+    }
+  }
+
+  LaunchedEffect(Unit) {
+    if (currentUser == null && webClientId.isNotBlank()) {
+      OrbitGoogleAuthHelper.attemptAutoSignIn(
+        context = context,
+        credentialManager = credentialManager,
+        webClientId = webClientId,
+        scope = scope,
+        onAuthSuccess = { currentUser = runCatching { Firebase.auth.currentUser }.getOrNull() },
+        onUnauthenticated = {}
+      )
+    }
+  }
+
+  OrbitControlTheme {
+    OrbitBackdrop {
+      if (currentUser == null) {
+        NodeWelcomeAuthScreen(
+          webClientId = webClientId,
+          onAuthSuccess = { currentUser = runCatching { Firebase.auth.currentUser }.getOrNull() }
+        )
+      } else {
+        val user = currentUser!!
+        val uid = user.uid
+        key(uid) {
+          val vm: OrbitNodeViewModel = viewModel(
+            key = uid,
+            factory = viewModelFactory {
+              initializer {
+                OrbitNodeViewModel(
+                  appContext = context.applicationContext as Application,
+                  databaseId = databaseId,
+                  ownerUid = uid,
+                  ownerEmail = user.email.orEmpty(),
+                  ownerDisplayName = user.displayName ?: "مالك ORBIT"
+                )
+              }
+            }
+          )
+          OrbitNodeAuthenticatedHost(
+            vm = vm,
+            onSignOut = {
+              OrbitGoogleAuthHelper.signOut(
+                credentialManager = credentialManager,
+                scope = scope,
+                onPreSignOut = { vm.stopCloudAndServiceForSignOut() },
+                onSignOutComplete = { currentUser = null }
+              )
+            }
+          )
+        }
+      }
+    }
+  }
+}
+
+@Composable
+private fun NodeWelcomeAuthScreen(
+  webClientId: String,
+  onAuthSuccess: () -> Unit
+) {
+  val context = LocalContext.current
+  val scope = rememberCoroutineScope()
+  val credentialManager = remember(context) { CredentialManager.create(context) }
+  var isBusy by remember { mutableStateOf(false) }
+  var errorText by remember { mutableStateOf<String?>(null) }
+
+  LazyColumn(
+    modifier = Modifier
+      .fillMaxSize()
+      .windowInsetsPadding(WindowInsets.safeDrawing),
+    contentPadding = PaddingValues(20.dp),
+    verticalArrangement = Arrangement.spacedBy(16.dp)
+  ) {
+    item {
+      Image(
+        painter = painterResource(id = com.orbitcontrol.shared.ui.R.drawable.img_node_shield),
+        contentDescription = "درع أمان ORBIT NODE",
+        contentScale = ContentScale.Crop,
+        modifier = Modifier
+          .fillMaxWidth()
+          .height(210.dp)
+          .clip(RoundedCornerShape(22.dp))
+      )
+    }
+    item {
+      OrbitStatusPill("يعمل عبر الإنترنت مباشرة بدون خادم محلي", OrbitColors.EmeraldOnline)
+      Spacer(Modifier.height(10.dp))
+      Text("وكيل ORBIT NODE السحابي", style = MaterialTheme.typography.displaySmall, color = OrbitColors.TextPrimary)
+      Spacer(Modifier.height(6.dp))
+      Text(
+        "سجّل الدخول بحساب Google نفسه المستخدم في ORBIT MASTER ليظهر هذا الهاتف تلقائياً على الإنترنت عبر الواي فاي أو بيانات الهاتف بدون أي عنوان IP أو خادم محلي.",
+        style = MaterialTheme.typography.bodyLarge,
+        color = OrbitColors.TextSecondary
+      )
+    }
+    item {
+      OrbitGlassCard {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+          Icon(Icons.Default.Security, contentDescription = null, tint = OrbitColors.CyanPulse)
+          Text(
+            "أنت تتحكم في جميع الصلاحيات وحدود الخصوصية وتملك مفتاح إيقاف فوري في أي وقت.",
+            style = MaterialTheme.typography.bodyMedium,
+            color = OrbitColors.TextSecondary
+          )
+        }
+      }
+    }
+    if (!errorText.isNullOrBlank()) {
+      item {
+        Text(errorText!!, color = OrbitColors.AmberWarning, style = MaterialTheme.typography.bodyMedium)
+      }
+    }
+    item {
+      OrbitGradientButton(
+        text = if (isBusy) "جاري الاتصال بحساب Google..." else "تسجيل الدخول بحساب Google والربط",
+        icon = Icons.Default.Login,
+        enabled = !isBusy,
+        onClick = {
+          isBusy = true
+          errorText = null
+          OrbitGoogleAuthHelper.onGoogleSignInClicked(
+            context = context,
+            credentialManager = credentialManager,
+            webClientId = webClientId,
+            scope = scope,
+            onAuthSuccess = {
+              isBusy = false
+              onAuthSuccess()
+            },
+            onAuthError = { msg ->
+              isBusy = false
+              errorText = msg
+            },
+            onAuthCancelled = {
+              isBusy = false
+            }
+          )
+        },
+        testTag = "node_google_signin_button",
+        modifier = Modifier.fillMaxWidth()
+      )
+    }
+  }
+}
+
+@Composable
+private fun OrbitNodeAuthenticatedHost(
+  vm: OrbitNodeViewModel,
+  onSignOut: () -> Unit
+) {
   val nav = rememberNavController()
   val ui by vm.uiState.collectAsState()
   val conn by vm.connectionQuality.collectAsState()
@@ -64,132 +240,112 @@ fun OrbitNodeRoot(vm: OrbitNodeViewModel) {
   val activeSession by vm.activeSession.collectAsState()
   val activityLog by vm.activityLog.collectAsState()
 
-  OrbitControlTheme {
-    OrbitBackdrop {
-      NavHost(
-        navController = nav,
-        startDestination = if (ui.isPaired) NodeRoute.ConnectionStatus else NodeRoute.Welcome,
-        modifier = Modifier.windowInsetsPadding(WindowInsets.safeDrawing)
-      ) {
-        composable<NodeRoute.Welcome> {
-          NodeWelcomeScreen(
-            onScanQr = { nav.navigate(NodeRoute.QrPairing) },
-            onRegisterDirect = { nav.navigate(NodeRoute.DeviceRegistration) }
-          )
+  NavHost(
+    navController = nav,
+    startDestination = NodeRoute.ConnectionStatus,
+    modifier = Modifier
+      .fillMaxSize()
+      .windowInsetsPadding(WindowInsets.safeDrawing)
+  ) {
+    composable<NodeRoute.ConnectionStatus> {
+      NodeConnectionStatusScreen(
+        ui = ui,
+        connectionQuality = conn,
+        latencyMs = latency,
+        hasActiveSession = activeSession != null,
+        onReconnect = { vm.connectStandby() },
+        onRefresh = { vm.refreshDiagnostics() },
+        onOpenActiveSession = { nav.navigate(NodeRoute.ActiveSession) },
+        onOpenPermissions = { nav.navigate(NodeRoute.PermissionSetup) },
+        onOpenPrivacy = { nav.navigate(NodeRoute.PrivacyControls) },
+        onOpenHistory = { nav.navigate(NodeRoute.ActivityHistory) },
+        onOpenSettings = { nav.navigate(NodeRoute.Settings) },
+        onOpenUnpair = { nav.navigate(NodeRoute.UnpairDevice) },
+        onOpenPairing = { nav.navigate(NodeRoute.QrPairing) }
+      )
+    }
+    composable<NodeRoute.QrPairing> {
+      BackHandler { nav.popBackStack() }
+      NodeQrPairingScreen(
+        ui = ui,
+        onBack = { nav.popBackStack() },
+        onSubmitQrOrCode = { raw ->
+          vm.parseQrOrCode(raw) {
+            nav.navigate(NodeRoute.PairingApproval)
+          }
         }
-        composable<NodeRoute.DeviceRegistration> {
-          BackHandler { nav.popBackStack() }
-          NodeRegistrationScreen(
-            ui = ui,
-            onBack = { nav.popBackStack() },
-            onRegister = { srv, name, email, pass ->
-              vm.updateServerAndName(srv, name)
-              vm.registerAndSignIn(email, pass) {
-                nav.navigate(NodeRoute.PermissionSetup) {
-                  popUpTo<NodeRoute.Welcome> { inclusive = false }
-                }
-              }
+      )
+    }
+    composable<NodeRoute.PairingApproval> {
+      BackHandler { nav.popBackStack() }
+      NodePairingApprovalScreen(
+        ui = ui,
+        onApprove = {
+          vm.approvePendingPairing(true) {
+            nav.navigate(NodeRoute.PermissionSetup) {
+              popUpTo<NodeRoute.ConnectionStatus> { inclusive = false }
             }
-          )
+          }
+        },
+        onReject = {
+          vm.approvePendingPairing(false) { nav.popBackStack() }
         }
-        composable<NodeRoute.QrPairing> {
-          BackHandler { nav.popBackStack() }
-          NodeQrPairingScreen(
-            ui = ui,
-            onBack = { nav.popBackStack() },
-            onSubmitQrOrCode = { raw ->
-              vm.parseQrOrCode(raw) {
-                nav.navigate(NodeRoute.PairingApproval)
-              }
-            }
-          )
+      )
+    }
+    composable<NodeRoute.PermissionSetup> {
+      BackHandler { nav.popBackStack() }
+      NodePermissionSetupScreen(
+        vm = vm,
+        ui = ui,
+        onBack = { nav.popBackStack() },
+        onContinue = {
+          nav.navigate(NodeRoute.ConnectionStatus) {
+            popUpTo<NodeRoute.ConnectionStatus> { inclusive = true }
+          }
         }
-        composable<NodeRoute.PairingApproval> {
-          BackHandler { nav.popBackStack() }
-          NodePairingApprovalScreen(
-            ui = ui,
-            onApprove = {
-              vm.approvePendingPairing(true) {
-                nav.navigate(NodeRoute.PermissionSetup) {
-                  popUpTo<NodeRoute.Welcome> { inclusive = false }
-                }
-              }
-            },
-            onReject = {
-              vm.approvePendingPairing(false) { nav.popBackStack() }
-            }
-          )
+      )
+    }
+    composable<NodeRoute.ActiveSession> {
+      BackHandler { nav.popBackStack() }
+      NodeActiveSessionScreen(
+        vm = vm,
+        onBack = { nav.popBackStack() }
+      )
+    }
+    composable<NodeRoute.PrivacyControls> {
+      BackHandler { nav.popBackStack() }
+      NodePrivacyControlsScreen(
+        vm = vm,
+        onBack = { nav.popBackStack() }
+      )
+    }
+    composable<NodeRoute.ActivityHistory> {
+      BackHandler { nav.popBackStack() }
+      NodeActivityHistoryScreen(
+        logs = activityLog,
+        onBack = { nav.popBackStack() }
+      )
+    }
+    composable<NodeRoute.UnpairDevice> {
+      BackHandler { nav.popBackStack() }
+      NodeUnpairScreen(
+        ui = ui,
+        onBack = { nav.popBackStack() },
+        onConfirmUnpair = {
+          vm.unpairDevice {
+            onSignOut()
+          }
         }
-        composable<NodeRoute.PermissionSetup> {
-          BackHandler { nav.popBackStack() }
-          NodePermissionSetupScreen(
-            vm = vm,
-            ui = ui,
-            onBack = { nav.popBackStack() },
-            onContinue = { nav.navigate(NodeRoute.ConnectionStatus) }
-          )
-        }
-        composable<NodeRoute.ConnectionStatus> {
-          NodeConnectionStatusScreen(
-            ui = ui,
-            connectionQuality = conn,
-            latencyMs = latency,
-            hasActiveSession = activeSession != null,
-            onReconnect = { vm.connectStandby() },
-            onRefresh = { vm.refreshDiagnostics() },
-            onOpenActiveSession = { nav.navigate(NodeRoute.ActiveSession) },
-            onOpenPermissions = { nav.navigate(NodeRoute.PermissionSetup) },
-            onOpenPrivacy = { nav.navigate(NodeRoute.PrivacyControls) },
-            onOpenHistory = { nav.navigate(NodeRoute.ActivityHistory) },
-            onOpenSettings = { nav.navigate(NodeRoute.Settings) },
-            onOpenUnpair = { nav.navigate(NodeRoute.UnpairDevice) },
-            onOpenPairing = { nav.navigate(NodeRoute.QrPairing) }
-          )
-        }
-        composable<NodeRoute.ActiveSession> {
-          BackHandler { nav.popBackStack() }
-          NodeActiveSessionScreen(
-            vm = vm,
-            onBack = { nav.popBackStack() }
-          )
-        }
-        composable<NodeRoute.PrivacyControls> {
-          BackHandler { nav.popBackStack() }
-          NodePrivacyControlsScreen(
-            vm = vm,
-            onBack = { nav.popBackStack() }
-          )
-        }
-        composable<NodeRoute.ActivityHistory> {
-          BackHandler { nav.popBackStack() }
-          NodeActivityHistoryScreen(
-            logs = activityLog,
-            onBack = { nav.popBackStack() }
-          )
-        }
-        composable<NodeRoute.UnpairDevice> {
-          BackHandler { nav.popBackStack() }
-          NodeUnpairScreen(
-            ui = ui,
-            onBack = { nav.popBackStack() },
-            onConfirmUnpair = {
-              vm.unpairDevice {
-                nav.navigate(NodeRoute.Welcome) {
-                  popUpTo(0) { inclusive = true }
-                }
-              }
-            }
-          )
-        }
-        composable<NodeRoute.Settings> {
-          BackHandler { nav.popBackStack() }
-          NodeSettingsScreen(
-            vm = vm,
-            ui = ui,
-            onBack = { nav.popBackStack() }
-          )
-        }
-      }
+      )
+    }
+    composable<NodeRoute.Settings> {
+      BackHandler { nav.popBackStack() }
+      NodeSettingsScreen(
+        vm = vm,
+        ui = ui,
+        onBack = { nav.popBackStack() },
+        onSignOut = onSignOut
+      )
     }
   }
 }
@@ -213,129 +369,6 @@ private fun NodeTopBar(title: String, onBack: (() -> Unit)? = null) {
 }
 
 @Composable
-private fun NodeWelcomeScreen(
-  onScanQr: () -> Unit,
-  onRegisterDirect: () -> Unit
-) {
-  LazyColumn(
-    modifier = Modifier.fillMaxSize(),
-    contentPadding = PaddingValues(20.dp),
-    verticalArrangement = Arrangement.spacedBy(16.dp)
-  ) {
-    item {
-      Image(
-        painter = painterResource(id = com.orbitcontrol.shared.ui.R.drawable.img_node_shield),
-        contentDescription = "درع أمان ORBIT NODE",
-        contentScale = ContentScale.Crop,
-        modifier = Modifier
-          .fillMaxWidth()
-          .height(210.dp)
-          .clip(RoundedCornerShape(22.dp))
-      )
-    }
-    item {
-      OrbitStatusPill("وكيل ORBIT NODE", OrbitColors.RoyalViolet)
-      Spacer(Modifier.height(10.dp))
-      Text("العقدة المُدارة المساعدة", style = MaterialTheme.typography.displaySmall, color = OrbitColors.TextPrimary)
-      Spacer(Modifier.height(6.dp))
-      Text(
-        "أقرِن هذا الجهاز مع ORBIT MASTER بشفافية كاملة. أنت تتحكم في كل صلاحية وحدود الخصوصية وتملك مفتاح إيقاف فوري.",
-        style = MaterialTheme.typography.bodyLarge,
-        color = OrbitColors.TextSecondary
-      )
-    }
-    item {
-      OrbitGradientButton(
-        text = "الاقتران عبر رمز QR",
-        icon = Icons.Default.QrCodeScanner,
-        onClick = onScanQr,
-        testTag = "node_scan_qr_button",
-        modifier = Modifier.fillMaxWidth()
-      )
-    }
-    item {
-      OutlinedButton(
-        onClick = onRegisterDirect,
-        modifier = Modifier
-          .fillMaxWidth()
-          .heightIn(min = 50.dp)
-          .testTag("node_register_button"),
-        shape = RoundedCornerShape(14.dp)
-      ) {
-        Icon(Icons.Default.AppRegistration, contentDescription = null, tint = OrbitColors.CyanPulse)
-        Spacer(Modifier.width(8.dp))
-        Text("التسجيل بالحساب ورابط الخادم", color = OrbitColors.TextPrimary)
-      }
-    }
-  }
-}
-
-@Composable
-private fun NodeRegistrationScreen(
-  ui: OrbitNodeUiState,
-  onBack: () -> Unit,
-  onRegister: (String, String, String, String) -> Unit
-) {
-  var serverUrl by remember(ui.serverUrl) { mutableStateOf(ui.serverUrl) }
-  var deviceName by remember(ui.deviceName) { mutableStateOf(ui.deviceName) }
-  var email by remember(ui.accountEmail) { mutableStateOf(ui.accountEmail) }
-  var password by remember { mutableStateOf("") }
-
-  Column(modifier = Modifier.fillMaxSize()) {
-    NodeTopBar("تسجيل الجهاز", onBack)
-    LazyColumn(
-      contentPadding = PaddingValues(20.dp),
-      verticalArrangement = Arrangement.spacedBy(12.dp)
-    ) {
-      item {
-        OrbitGlassCard {
-          Text("هوية العتاد الفريدة", style = MaterialTheme.typography.labelLarge, color = OrbitColors.CyanPulse)
-          Spacer(Modifier.height(6.dp))
-          Text("UUID: ${ui.deviceId}", style = MaterialTheme.typography.labelSmall, color = OrbitColors.TextSecondary)
-          Text("بصمة Keystore: ${ui.fingerprint}", style = MaterialTheme.typography.labelSmall, color = OrbitColors.TextSecondary)
-        }
-      }
-      item {
-        OutlinedTextField(
-          value = serverUrl,
-          onValueChange = { serverUrl = it },
-          label = { Text("رابط خادم ORBIT MASTER") },
-          placeholder = { Text("مثال: http://192.168.0.102:8443") },
-          supportingText = { Text("أدخل العنوان الظاهر في ORBIT MASTER على نفس شبكة Wi-Fi أو رابط الخادم الخارجي.") },
-          modifier = Modifier.fillMaxWidth()
-        )
-      }
-      item {
-        OutlinedTextField(value = deviceName, onValueChange = { deviceName = it }, label = { Text("اسم الجهاز الظاهر") }, modifier = Modifier.fillMaxWidth())
-      }
-      item {
-        OutlinedTextField(value = email, onValueChange = { email = it }, label = { Text("بريد المالك الإلكتروني") }, modifier = Modifier.fillMaxWidth())
-      }
-      item {
-        OutlinedTextField(
-          value = password,
-          onValueChange = { password = it },
-          label = { Text("كلمة المرور (8 أحرف على الأقل)") },
-          visualTransformation = PasswordVisualTransformation(),
-          modifier = Modifier.fillMaxWidth()
-        )
-      }
-      if (!ui.statusMessage.isNullOrBlank()) {
-        item { Text(ui.statusMessage, color = OrbitColors.AmberWarning, style = MaterialTheme.typography.bodyMedium) }
-      }
-      item {
-        OrbitGradientButton(
-          text = if (ui.isBusy) "جاري التسجيل..." else "تسجيل وربط الجهاز",
-          enabled = !ui.isBusy && serverUrl.isNotBlank() && email.contains("@") && password.length >= 8,
-          onClick = { onRegister(serverUrl, deviceName, email, password) },
-          modifier = Modifier.fillMaxWidth()
-        )
-      }
-    }
-  }
-}
-
-@Composable
 private fun NodeQrPairingScreen(
   ui: OrbitNodeUiState,
   onBack: () -> Unit,
@@ -352,7 +385,7 @@ private fun NodeQrPairingScreen(
   var decodedOnce by remember { mutableStateOf(false) }
 
   Column(modifier = Modifier.fillMaxSize()) {
-    NodeTopBar("الاقتران عبر QR", onBack)
+    NodeTopBar("الاقتران عبر QR السحابي", onBack)
     LazyColumn(
       contentPadding = PaddingValues(20.dp),
       verticalArrangement = Arrangement.spacedBy(14.dp)
@@ -383,7 +416,7 @@ private fun NodeQrPairingScreen(
         OutlinedTextField(
           value = manualCode,
           onValueChange = { manualCode = it },
-          label = { Text("رمز الاقتران اليدوي أو رابط orbitcontrol://") },
+          label = { Text("رمز الاقتران اليدوي (مثال: ORB-A1B2C3)") },
           modifier = Modifier.fillMaxWidth()
         )
       }
@@ -417,15 +450,15 @@ private fun NodePairingApprovalScreen(
       Spacer(Modifier.height(6.dp))
       Text("رمز الاقتران: ${tok?.code ?: "-"}", style = MaterialTheme.typography.labelSmall, color = OrbitColors.CyanPulse)
       Text("النمط: ${if (tok?.mode?.name == "PERMANENT_ENROLLMENT") "تسجيل دائم" else "لمرة واحدة"}", style = MaterialTheme.typography.bodyMedium, color = OrbitColors.TextSecondary)
-      Text("الخادم: ${tok?.serverBaseUrl ?: ui.serverUrl}", style = MaterialTheme.typography.bodyMedium, color = OrbitColors.TextSecondary)
+      Text("القناة: سحابة الإنترنت المشفرة", style = MaterialTheme.typography.bodyMedium, color = OrbitColors.EmeraldOnline)
       Spacer(Modifier.height(8.dp))
       Text(
-        "الموافقة تربط هوية Keystore لهذا الجهاز بحسابك في ORBIT. يمكنك سحب الصلاحيات أو إلغاء الربط في أي وقت.",
+        "الموافقة تثبت هوية Keystore لهذا الجهاز ضمن حسابك في ORBIT. يمكنك سحب الصلاحيات أو إلغاء الربط في أي وقت.",
         style = MaterialTheme.typography.bodyMedium,
         color = OrbitColors.TextSecondary
       )
     }
-    OrbitGradientButton("موافقة وتوليد مفاتيح الجهاز", onClick = onApprove, icon = Icons.Default.CheckCircle, modifier = Modifier.fillMaxWidth())
+    OrbitGradientButton("موافقة واعتماد الربط", onClick = onApprove, icon = Icons.Default.CheckCircle, modifier = Modifier.fillMaxWidth())
     OutlinedButton(onClick = onReject, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
       Text("رفض الطلب", color = OrbitColors.CrimsonAlert)
     }
@@ -552,9 +585,8 @@ private fun NodeConnectionStatusScreen(
     else -> OrbitColors.CrimsonAlert
   }
   val connLabel = when (connectionQuality) {
-    ConnectionQuality.EXCELLENT -> "ممتاز"
-    ConnectionQuality.GOOD -> "جيد"
-    ConnectionQuality.FAIR -> "متوسط"
+    ConnectionQuality.EXCELLENT, ConnectionQuality.GOOD -> "متصل بسحابة الإنترنت"
+    ConnectionQuality.FAIR -> "اتصال متوسط"
     ConnectionQuality.POOR -> "ضعيف"
     ConnectionQuality.OFFLINE -> "غير متصل"
   }
@@ -570,9 +602,12 @@ private fun NodeConnectionStatusScreen(
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically
       ) {
-        Column {
+        Column(modifier = Modifier.weight(1f)) {
           Text("ORBIT NODE", style = MaterialTheme.typography.headlineMedium, color = OrbitColors.TextPrimary)
           Text(ui.deviceName, style = MaterialTheme.typography.bodyMedium, color = OrbitColors.TextSecondary)
+          if (ui.accountEmail.isNotBlank()) {
+            Text(ui.accountEmail, style = MaterialTheme.typography.labelSmall, color = OrbitColors.CyanPulse)
+          }
         }
         OrbitStatusPill("$connLabel ${if (latencyMs > 0) "${latencyMs}ms" else ""}", statusColor)
       }
@@ -595,18 +630,18 @@ private fun NodeConnectionStatusScreen(
     item {
       Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
         OrbitMetricTile("البطارية", "${ui.telemetry?.batteryPercent ?: 0}%", Icons.Default.BatteryChargingFull, OrbitColors.EmeraldOnline, Modifier.weight(1f))
-        OrbitMetricTile("الشبكة", ui.telemetry?.networkType ?: "غير متصل", Icons.Default.Wifi, OrbitColors.CyanPulse, Modifier.weight(1f))
+        OrbitMetricTile("الشبكة", ui.telemetry?.networkType ?: "الإنترنت", Icons.Default.Wifi, OrbitColors.CyanPulse, Modifier.weight(1f))
       }
     }
 
     item {
       OrbitGlassCard {
-        Text("لوحة تحكم العقدة", style = MaterialTheme.typography.titleMedium, color = OrbitColors.TextPrimary)
+        Text("لوحة تحكم العقدة السحابية", style = MaterialTheme.typography.titleMedium, color = OrbitColors.TextPrimary)
         Spacer(Modifier.height(10.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
           OrbitGradientButton("الجلسة النشطة", onClick = onOpenActiveSession, modifier = Modifier.weight(1f), icon = Icons.Default.Cast)
           OutlinedButton(onClick = { onRefresh(); onReconnect() }, modifier = Modifier.weight(1f).heightIn(min = 50.dp)) {
-            Text("إعادة الاتصال")
+            Text("مزامنة السحابة")
           }
         }
       }
@@ -655,7 +690,7 @@ private fun NodeActiveSessionScreen(vm: OrbitNodeViewModel, onBack: () -> Unit) 
         OrbitGlassCard(borderColor = if (sess != null || OrbitScreenShareService.isProjectionActive()) OrbitColors.EmeraldOnline else OrbitColors.GlassBorder) {
           Text("الجلسة: ${sess?.type?.name ?: "جاهز للاستعداد"}", style = MaterialTheme.typography.titleLarge, color = OrbitColors.TextPrimary)
           Spacer(Modifier.height(6.dp))
-          Text("بث الشاشة: ${if (OrbitScreenShareService.isProjectionActive()) "يبث مباشرة" else "غير نشط"}", color = OrbitColors.CyanPulse)
+          Text("بث الشاشة السحابي: ${if (OrbitScreenShareService.isProjectionActive()) "يبث مباشرة" else "غير نشط"}", color = OrbitColors.CyanPulse)
           Text("مؤشر الكاميرا: ${if (camOn) "نشط" else "مغلق"} | المايك: ${if (micOn) "نشط" else "مغلق"}", color = OrbitColors.TextSecondary)
           Spacer(Modifier.height(10.dp))
           OrbitGradientButton(
@@ -756,31 +791,44 @@ private fun NodeUnpairScreen(ui: OrbitNodeUiState, onBack: () -> Unit, onConfirm
         colors = ButtonDefaults.buttonColors(containerColor = OrbitColors.CrimsonAlert),
         modifier = Modifier.fillMaxWidth().heightIn(min = 50.dp)
       ) {
-        Text("تأكيد إلغاء الربط ومسح المفاتيح", color = Color.White)
+        Text("تأكيد إلغاء الربط وتسجيل الخروج", color = Color.White)
       }
     }
   }
 }
 
 @Composable
-private fun NodeSettingsScreen(vm: OrbitNodeViewModel, ui: OrbitNodeUiState, onBack: () -> Unit) {
+private fun NodeSettingsScreen(
+  vm: OrbitNodeViewModel,
+  ui: OrbitNodeUiState,
+  onBack: () -> Unit,
+  onSignOut: () -> Unit
+) {
   val safLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
     if (uri != null) vm.onSafFolderGranted(uri)
   }
-  var serverInput by remember(ui.serverUrl) { mutableStateOf(ui.serverUrl) }
   var nameInput by remember(ui.deviceName) { mutableStateOf(ui.deviceName) }
 
   Column(modifier = Modifier.fillMaxSize()) {
     NodeTopBar("إعدادات العقدة وإدارة الجهاز", onBack)
     LazyColumn(contentPadding = PaddingValues(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
       item {
-        OutlinedTextField(value = serverInput, onValueChange = { serverInput = it }, label = { Text("رابط الخادم الأساسي") }, modifier = Modifier.fillMaxWidth())
+        OrbitGlassCard(borderColor = OrbitColors.EmeraldOnline) {
+          Text("متصل بالسحابة عبر حساب Google", style = MaterialTheme.typography.titleMedium, color = OrbitColors.EmeraldOnline)
+          Text(ui.accountEmail.ifBlank { ui.ownerDisplayName }, style = MaterialTheme.typography.bodyMedium, color = OrbitColors.CyanPulse)
+          Text("UUID: ${ui.deviceId}", style = MaterialTheme.typography.labelSmall, color = OrbitColors.TextSecondary)
+        }
       }
       item {
         OutlinedTextField(value = nameInput, onValueChange = { nameInput = it }, label = { Text("اسم الجهاز") }, modifier = Modifier.fillMaxWidth())
       }
+      if (!ui.statusMessage.isNullOrBlank()) {
+        item {
+          Text(ui.statusMessage, color = OrbitColors.CyanPulse, style = MaterialTheme.typography.bodyMedium)
+        }
+      }
       item {
-        OrbitGradientButton("حفظ إعدادات العقدة", onClick = { vm.updateServerAndName(serverInput, nameInput) }, modifier = Modifier.fillMaxWidth())
+        OrbitGradientButton("حفظ اسم الجهاز", onClick = { vm.updateDeviceName(nameInput) }, modifier = Modifier.fillMaxWidth())
       }
       item {
         OrbitGlassCard {
@@ -805,6 +853,15 @@ private fun NodeSettingsScreen(vm: OrbitNodeViewModel, ui: OrbitNodeUiState, onB
             Text("التخزين: ${OrbitFormatUtils.formatBytes(t.storageUsedBytes)} / ${OrbitFormatUtils.formatBytes(t.storageTotalBytes)}", style = MaterialTheme.typography.bodyMedium, color = OrbitColors.TextSecondary)
             Text("الذاكرة: ${t.ramUsedMb}MB / ${t.ramTotalMb}MB | الشاشة: ${t.screenWidthPx}x${t.screenHeightPx}", style = MaterialTheme.typography.bodyMedium, color = OrbitColors.TextSecondary)
           }
+        }
+      }
+      item {
+        Button(
+          onClick = onSignOut,
+          colors = ButtonDefaults.buttonColors(containerColor = OrbitColors.CrimsonAlert),
+          modifier = Modifier.fillMaxWidth().heightIn(min = 50.dp)
+        ) {
+          Text("تسجيل الخروج من حساب Google", color = Color.White)
         }
       }
     }

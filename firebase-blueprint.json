@@ -1,0 +1,349 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Authenticated ORBIT owner profile stored at /users/{userId}.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Firebase Auth UID of the owner." },
+        "email": { "type": "string", "format": "email", "description": "Owner email from Google Sign-In." },
+        "displayName": { "type": "string", "description": "Owner display name." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp set via FieldValue.serverTimestamp()." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp set via FieldValue.serverTimestamp()." }
+      },
+      "required": ["userId", "email", "displayName", "createdAt", "updatedAt"]
+    },
+    "ManagedDevice": {
+      "title": "ManagedDevice",
+      "description": "An ORBIT MASTER or ORBIT NODE device registered under the owner's cloud workspace.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "deviceName": { "type": "string" },
+        "manufacturer": { "type": "string" },
+        "model": { "type": "string" },
+        "oemVendor": { "type": "string", "enum": ["SAMSUNG", "XIAOMI", "REDMI", "GOOGLE_PIXEL", "ONEPLUS", "OTHER"] },
+        "androidVersion": { "type": "string" },
+        "sdkInt": { "type": "integer" },
+        "nodeAppVersion": { "type": "string" },
+        "role": { "type": "string", "enum": ["MASTER", "NODE"] },
+        "online": { "type": "boolean" },
+        "connectionQuality": { "type": "string", "enum": ["EXCELLENT", "GOOD", "FAIR", "POOR", "OFFLINE"] },
+        "latencyMs": { "type": "integer" },
+        "lastSeenEpochMs": { "type": "integer" },
+        "screenSharingActive": { "type": "boolean" },
+        "activeSessionId": { "type": "string" },
+        "publicKeyFingerprint": { "type": "string" },
+        "telemetry": { "type": "object" },
+        "capabilities": { "type": "array" },
+        "permissions": { "type": "array" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "userId",
+        "deviceName",
+        "manufacturer",
+        "model",
+        "oemVendor",
+        "androidVersion",
+        "sdkInt",
+        "nodeAppVersion",
+        "role",
+        "online",
+        "connectionQuality",
+        "latencyMs",
+        "lastSeenEpochMs",
+        "screenSharingActive",
+        "publicKeyFingerprint",
+        "telemetry",
+        "capabilities",
+        "permissions",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "PairingToken": {
+      "title": "PairingToken",
+      "description": "Cloud QR pairing token linking an ORBIT NODE device to an ORBIT MASTER.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "code": { "type": "string" },
+        "mode": { "type": "string", "enum": ["ONE_TIME", "PERMANENT_ENROLLMENT"] },
+        "masterDeviceId": { "type": "string" },
+        "masterDeviceName": { "type": "string" },
+        "used": { "type": "boolean" },
+        "claimedNodeDeviceId": { "type": "string" },
+        "claimedNodeName": { "type": "string" },
+        "approved": { "type": "boolean" },
+        "expiresAtEpochMs": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "code", "mode", "masterDeviceId", "masterDeviceName", "used", "expiresAtEpochMs", "createdAt", "updatedAt"]
+    },
+    "RemoteSession": {
+      "title": "RemoteSession",
+      "description": "Active or historical remote control or screen sharing session.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "masterDeviceId": { "type": "string" },
+        "nodeDeviceId": { "type": "string" },
+        "type": { "type": "string", "enum": ["SCREEN_SHARE", "REMOTE_CONTROL", "CAMERA_AUDIO", "FILE_SYNC", "FULL_MANAGEMENT"] },
+        "state": { "type": "string", "enum": ["REQUESTING", "ACTIVE", "PAUSED", "ENDED", "REVOKED"] },
+        "streamResolution": { "type": "string" },
+        "streamFps": { "type": "integer" },
+        "audioEnabled": { "type": "boolean" },
+        "cameraLens": { "type": "string" },
+        "startedAtEpochMs": { "type": "integer" },
+        "expiresAtEpochMs": { "type": "integer" },
+        "endedAtEpochMs": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "userId",
+        "masterDeviceId",
+        "nodeDeviceId",
+        "type",
+        "state",
+        "streamResolution",
+        "streamFps",
+        "audioEnabled",
+        "cameraLens",
+        "startedAtEpochMs",
+        "expiresAtEpochMs",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "RemoteCommandDoc": {
+      "title": "RemoteCommandDoc",
+      "description": "Cloud command dispatched from ORBIT MASTER and executed by ORBIT NODE.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "sessionId": { "type": "string" },
+        "targetDeviceId": { "type": "string" },
+        "issuerDeviceId": { "type": "string" },
+        "type": { "type": "string" },
+        "status": { "type": "string", "enum": ["PENDING", "COMPLETED", "FAILED"] },
+        "params": { "type": "object" },
+        "timestampMs": { "type": "integer" },
+        "nonce": { "type": "string" },
+        "signature": { "type": "string" },
+        "resultMessage": { "type": "string" },
+        "resultApps": { "type": "array" },
+        "resultFiles": { "type": "array" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "sessionId", "targetDeviceId", "issuerDeviceId", "type", "status", "params", "timestampMs", "nonce", "signature", "createdAt", "updatedAt"]
+    },
+    "ScreenFrameDoc": {
+      "title": "ScreenFrameDoc",
+      "description": "Latest live compressed screen frame published by an ORBIT NODE device.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "deviceId": { "type": "string" },
+        "sessionId": { "type": "string" },
+        "sequence": { "type": "integer" },
+        "width": { "type": "integer" },
+        "height": { "type": "integer" },
+        "rotationDegrees": { "type": "integer" },
+        "format": { "type": "string" },
+        "dataBase64": { "type": "string" },
+        "capturedAtEpochMs": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "deviceId", "sessionId", "sequence", "width", "height", "rotationDegrees", "format", "dataBase64", "capturedAtEpochMs", "createdAt", "updatedAt"]
+    },
+    "DevicePolicyDoc": {
+      "title": "DevicePolicyDoc",
+      "description": "Device policy configuration for a managed ORBIT NODE device.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "deviceId": { "type": "string" },
+        "deviceOwnerActive": { "type": "boolean" },
+        "deviceAdminActive": { "type": "boolean" },
+        "passwordMinLength": { "type": "integer" },
+        "cameraDisabled": { "type": "boolean" },
+        "screenCaptureDisabled": { "type": "boolean" },
+        "kioskModeEnabled": { "type": "boolean" },
+        "kioskPackageName": { "type": "string" },
+        "autoUpdatePolicy": { "type": "string" },
+        "disallowedPackages": { "type": "array" },
+        "wifiLockdownSsid": { "type": "string" },
+        "updatedAtEpochMs": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "userId",
+        "deviceId",
+        "deviceOwnerActive",
+        "deviceAdminActive",
+        "passwordMinLength",
+        "cameraDisabled",
+        "screenCaptureDisabled",
+        "kioskModeEnabled",
+        "kioskPackageName",
+        "autoUpdatePolicy",
+        "disallowedPackages",
+        "wifiLockdownSsid",
+        "updatedAtEpochMs",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "NotificationDoc": {
+      "title": "NotificationDoc",
+      "description": "Mirrored notification or event from a managed device.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "deviceId": { "type": "string" },
+        "title": { "type": "string" },
+        "body": { "type": "string" },
+        "severity": { "type": "string", "enum": ["INFO", "WARNING", "CRITICAL"] },
+        "sourceApp": { "type": "string" },
+        "read": { "type": "boolean" },
+        "createdAtEpochMs": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "deviceId", "title", "body", "severity", "sourceApp", "read", "createdAtEpochMs", "createdAt", "updatedAt"]
+    },
+    "AuditLogDoc": {
+      "title": "AuditLogDoc",
+      "description": "Security and activity audit entry for the owner workspace.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "deviceId": { "type": "string" },
+        "sessionId": { "type": "string" },
+        "actorRole": { "type": "string" },
+        "action": { "type": "string" },
+        "target": { "type": "string" },
+        "outcome": { "type": "string" },
+        "createdAtEpochMs": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "actorRole", "action", "target", "outcome", "createdAtEpochMs", "createdAt", "updatedAt"]
+    },
+    "FileTransferDoc": {
+      "title": "FileTransferDoc",
+      "description": "Cloud file transfer record with SHA-256 verification.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "deviceId": { "type": "string" },
+        "direction": { "type": "string", "enum": ["UPLOAD", "DOWNLOAD"] },
+        "fileName": { "type": "string" },
+        "mimeType": { "type": "string" },
+        "totalBytes": { "type": "integer" },
+        "transferredBytes": { "type": "integer" },
+        "expectedSha256": { "type": "string" },
+        "verifiedSha256": { "type": "string" },
+        "integrityVerified": { "type": "boolean" },
+        "status": { "type": "string", "enum": ["PENDING", "IN_PROGRESS", "PAUSED", "COMPLETED", "FAILED", "CANCELLED"] },
+        "dataBase64": { "type": "string" },
+        "updatedAtEpochMs": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "userId",
+        "deviceId",
+        "direction",
+        "fileName",
+        "mimeType",
+        "totalBytes",
+        "transferredBytes",
+        "expectedSha256",
+        "integrityVerified",
+        "status",
+        "updatedAtEpochMs",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "UserSettingsDoc": {
+      "title": "UserSettingsDoc",
+      "description": "Cloud preferences for the ORBIT owner.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "preferredStreamPreset": { "type": "string", "enum": ["LOW_360P", "BALANCED_540P", "HIGH_720P", "ULTRA_1080P"] },
+        "autoReconnectEnabled": { "type": "boolean" },
+        "requireSessionApprovalOnNode": { "type": "boolean" },
+        "auditRetentionDays": { "type": "integer" },
+        "pushNotificationsEnabled": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "userId",
+        "preferredStreamPreset",
+        "autoReconnectEnabled",
+        "requireSessionApprovalOnNode",
+        "auditRetentionDays",
+        "pushNotificationsEnabled",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Private owner profile keyed by Firebase Auth UID."
+    },
+    "/users/{userId}/devices/{deviceId}": {
+      "schema": { "$ref": "#/entities/ManagedDevice" },
+      "description": "Devices belonging to the authenticated owner."
+    },
+    "/users/{userId}/pairingTokens/{tokenId}": {
+      "schema": { "$ref": "#/entities/PairingToken" },
+      "description": "QR pairing tokens scoped to the owner workspace."
+    },
+    "/users/{userId}/sessions/{sessionId}": {
+      "schema": { "$ref": "#/entities/RemoteSession" },
+      "description": "Remote control and screen sharing sessions."
+    },
+    "/users/{userId}/commands/{commandId}": {
+      "schema": { "$ref": "#/entities/RemoteCommandDoc" },
+      "description": "Realtime commands and execution results between Master and Node."
+    },
+    "/users/{userId}/screenFrames/{deviceId}": {
+      "schema": { "$ref": "#/entities/ScreenFrameDoc" },
+      "description": "Latest live screen frame published by a Node device."
+    },
+    "/users/{userId}/policies/{deviceId}": {
+      "schema": { "$ref": "#/entities/DevicePolicyDoc" },
+      "description": "Enterprise policy configuration per device."
+    },
+    "/users/{userId}/notifications/{notificationId}": {
+      "schema": { "$ref": "#/entities/NotificationDoc" },
+      "description": "Mirrored alerts and system notifications."
+    },
+    "/users/{userId}/auditLogs/{logId}": {
+      "schema": { "$ref": "#/entities/AuditLogDoc" },
+      "description": "Owner security audit trail."
+    },
+    "/users/{userId}/fileTransfers/{transferId}": {
+      "schema": { "$ref": "#/entities/FileTransferDoc" },
+      "description": "File transfer history and payloads."
+    },
+    "/users/{userId}/settings/{settingId}": {
+      "schema": { "$ref": "#/entities/UserSettingsDoc" },
+      "description": "Owner cloud settings."
+    }
+  }
+}

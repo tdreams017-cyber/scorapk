@@ -20,16 +20,19 @@ import android.os.HandlerThread
 import android.os.IBinder
 import android.util.Base64
 import androidx.core.app.NotificationCompat
+import com.google.firebase.Firebase
+import com.google.firebase.auth.auth
 import com.orbitcontrol.node.MainActivity
-import com.orbitcontrol.shared.models.RealtimeEnvelope
+import com.orbitcontrol.node.R
 import com.orbitcontrol.shared.models.ScreenFramePayload
-import com.orbitcontrol.shared.models.SignalType
 import com.orbitcontrol.shared.models.StreamQualityPreset
-import com.orbitcontrol.shared.network.OrbitJson
-import com.orbitcontrol.shared.security.CommandSigner
-import kotlinx.serialization.encodeToString
+import com.orbitcontrol.shared.network.OrbitCloudRepository
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.launch
 import java.io.ByteArrayOutputStream
-import java.util.UUID
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicLong
 
@@ -41,6 +44,9 @@ class OrbitScreenShareService : Service() {
   private var captureThread: HandlerThread? = null
   private var captureHandler: Handler? = null
 
+  private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+  private val cloudRepo by lazy { OrbitCloudRepository.forDatabase(getString(R.string.firestore_database_id)) }
+  private val isUploading = AtomicBoolean(false)
   private val sequence = AtomicLong(0L)
   private var lastFrameSentMs = 0L
 
@@ -60,13 +66,13 @@ class OrbitScreenShareService : Service() {
       }
       ACTION_RESUME -> {
         isPaused.set(false)
-        updateNotification("مشاركة الشاشة نشطة — اضغط إيقاف للإنهاء")
+        updateNotification("مشاركة الشاشة نشطة عبر السحابة — اضغط إيقاف للإنهاء")
         return START_STICKY
       }
     }
 
     ensureChannel()
-    val notification = buildNotification("مشاركة الشاشة نشطة — مرئية للمالك")
+    val notification = buildNotification("مشاركة الشاشة نشطة عبر السحابة — مرئية للمالك")
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
       startForeground(NOTIF_ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION)
     } else {
@@ -103,7 +109,7 @@ class OrbitScreenShareService : Service() {
     val dm = resources.displayMetrics
     val preset = currentPreset
     val aspect = dm.heightPixels.toFloat() / dm.widthPixels.coerceAtLeast(1)
-    val width = preset.maxWidth
+    val width = preset.maxWidth.coerceAtMost(540)
     val height = (width * aspect).toInt().coerceAtLeast(320)
 
     captureThread = HandlerThread("OrbitScreenCapture").apply { start() }
@@ -111,13 +117,14 @@ class OrbitScreenShareService : Service() {
 
     imageReader = ImageReader.newInstance(width, height, PixelFormat.RGBA_8888, 2)
     imageReader?.setOnImageAvailableListener({ reader ->
-      if (isPaused.get()) {
+      if (isPaused.get() || !OrbitNodeRuntime.privacyAllowScreenShare.value) {
         reader.acquireLatestImage()?.close()
         return@setOnImageAvailableListener
       }
-      val minIntervalMs = (1000L / currentPreset.targetFps.coerceAtLeast(1))
+      // Firestore cloud relay stays smooth and within quota at ~2.5 FPS without overlapping uploads
+      val minIntervalMs = (1000L / currentPreset.targetFps.coerceIn(1, 3)).coerceAtLeast(380L)
       val now = System.currentTimeMillis()
-      if (now - lastFrameSentMs < minIntervalMs) {
+      if (now - lastFrameSentMs < minIntervalMs || isUploading.get()) {
         reader.acquireLatestImage()?.close()
         return@setOnImageAvailableListener
       }
@@ -137,32 +144,36 @@ class OrbitScreenShareService : Service() {
         bmp.recycle()
 
         val baos = ByteArrayOutputStream()
-        cropped.compress(Bitmap.CompressFormat.JPEG, currentPreset.jpegQuality, baos)
+        val quality = currentPreset.jpegQuality.coerceIn(28, 55)
+        cropped.compress(Bitmap.CompressFormat.JPEG, quality, baos)
         cropped.recycle()
+
+        val b64 = Base64.encodeToString(baos.toByteArray(), Base64.NO_WRAP)
+        if (b64.length > 680_000) return@setOnImageAvailableListener
 
         lastFrameSentMs = now
         val payload = ScreenFramePayload(
-          sessionId = currentSessionId,
+          sessionId = currentSessionId.ifBlank { "cloud-stream" },
           sequence = sequence.incrementAndGet(),
           width = width,
           height = height,
           rotationDegrees = 0,
           format = "JPEG_BASE64",
-          dataBase64 = Base64.encodeToString(baos.toByteArray(), Base64.NO_WRAP),
+          dataBase64 = b64,
           capturedAtEpochMs = now
         )
-        OrbitNodeRuntime.realtimeClient.sendEnvelope(
-          RealtimeEnvelope(
-            id = UUID.randomUUID().toString(),
-            type = SignalType.SCREEN_FRAME,
-            sessionId = currentSessionId,
-            fromDeviceId = OrbitNodeRuntime.deviceId,
-            toDeviceId = targetMasterDeviceId.ifBlank { null },
-            timestampMs = now,
-            nonce = CommandSigner.generateNonce(),
-            payloadJson = OrbitJson.encodeToString(payload)
-          )
-        )
+        val devId = OrbitNodeRuntime.deviceId
+        if (devId.isNotBlank() && runCatching { Firebase.auth.currentUser != null }.getOrDefault(false)) {
+          if (isUploading.compareAndSet(false, true)) {
+            scope.launch {
+              try {
+                cloudRepo.publishScreenFrame(devId, payload)
+              } finally {
+                isUploading.set(false)
+              }
+            }
+          }
+        }
       } catch (_: Throwable) {
         // Drop corrupted capture frame cleanly
       } finally {
@@ -199,6 +210,7 @@ class OrbitScreenShareService : Service() {
 
   override fun onDestroy() {
     stopProjection()
+    scope.cancel()
     super.onDestroy()
   }
 

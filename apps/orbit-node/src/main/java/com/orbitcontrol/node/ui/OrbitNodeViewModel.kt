@@ -1,11 +1,10 @@
 package com.orbitcontrol.node.ui
 
-import android.app.Application
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
-import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.orbitcontrol.node.engine.CapabilityDetectionEngine
 import com.orbitcontrol.node.engine.DeviceOwnerPolicyEngine
@@ -15,24 +14,27 @@ import com.orbitcontrol.node.services.OrbitConnectionService
 import com.orbitcontrol.node.services.OrbitNodeRuntime
 import com.orbitcontrol.node.services.OrbitScreenShareService
 import com.orbitcontrol.shared.models.*
-import com.orbitcontrol.shared.network.OrbitApiClient
+import com.orbitcontrol.shared.network.OrbitCloudRepository
+import com.orbitcontrol.shared.network.translateCloudErrorArabic
 import com.orbitcontrol.shared.security.OrbitKeystoreManager
 import com.orbitcontrol.shared.security.QrPairingCodec
 import com.orbitcontrol.shared.utils.OemCompatibilityProfile
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 data class OrbitNodeUiState(
   val deviceId: String = "",
   val deviceName: String = "${Build.MANUFACTURER} ${Build.MODEL}",
   val fingerprint: String = "",
-  val serverUrl: String = "",
   val accountEmail: String = "",
-  val isPaired: Boolean = false,
-  val pairedMasterName: String = "",
+  val ownerDisplayName: String = "",
+  val isPaired: Boolean = true,
+  val pairedMasterName: String = "مزامنة حساب Google التلقائية",
   val pendingPairingToken: PairingTokenRecord? = null,
   val statusMessage: String? = null,
   val isBusy: Boolean = false,
@@ -42,9 +44,18 @@ data class OrbitNodeUiState(
   val safFolderUri: String? = null
 )
 
-class OrbitNodeViewModel(application: Application) : AndroidViewModel(application) {
-  private val ctx = application.applicationContext
+class OrbitNodeViewModel(
+  appContext: Context,
+  databaseId: String,
+  private val ownerUid: String,
+  private val ownerEmail: String,
+  private val ownerDisplayName: String
+) : ViewModel() {
+
+  private val ctx = appContext.applicationContext
   private val keystore = OrbitKeystoreManager(ctx)
+  private val cloudRepo = OrbitCloudRepository.forDatabase(databaseId)
+
   val permissionEngine = PermissionManagementEngine(ctx)
   val capabilityEngine = CapabilityDetectionEngine(ctx)
   val telemetryCollector = NodeTelemetryCollector(ctx)
@@ -54,8 +65,8 @@ class OrbitNodeViewModel(application: Application) : AndroidViewModel(applicatio
   private val _uiState = MutableStateFlow(OrbitNodeUiState())
   val uiState: StateFlow<OrbitNodeUiState> = _uiState.asStateFlow()
 
-  val connectionQuality = OrbitNodeRuntime.realtimeClient.connectionState
-  val latencyMs = OrbitNodeRuntime.realtimeClient.latencyMs
+  val connectionQuality = OrbitNodeRuntime.cloudConnectionState
+  val latencyMs = OrbitNodeRuntime.cloudLatencyMs
   val activeSession = OrbitNodeRuntime.activeSession
   val activityLog = OrbitNodeRuntime.localActivityLog
   val cameraActive = OrbitNodeRuntime.cameraActive
@@ -70,39 +81,74 @@ class OrbitNodeViewModel(application: Application) : AndroidViewModel(applicatio
   init {
     val devId = keystore.getOrCreateDeviceId()
     val (_, fp) = keystore.ensureHardwareOrKeystoreIdentity()
-    val rawSavedServer = prefs.getString("server_url", "").orEmpty()
-    val savedServer = if (!com.orbitcontrol.shared.network.OrbitNetworkUtils.isEmulator() &&
-      rawSavedServer == com.orbitcontrol.shared.network.OrbitNetworkUtils.LEGACY_EMULATOR_URL
-    ) "" else rawSavedServer
     val savedName = prefs.getString("device_name", "${Build.MANUFACTURER} ${Build.MODEL}") ?: "ORBIT NODE"
-    val savedEmail = prefs.getString("account_email", "") ?: ""
-    val savedPaired = prefs.getBoolean("is_paired", false)
-    val savedMaster = prefs.getString("master_name", "") ?: ""
-    val savedToken = keystore.readEncryptedSecret("access_token")
-    val savedSecret = keystore.readEncryptedSecret("device_secret")
+    val savedMaster = prefs.getString("master_name", "مزامنة حساب Google التلقائية") ?: "مزامنة حساب Google التلقائية"
 
     OrbitNodeRuntime.deviceId = devId
-    OrbitNodeRuntime.deviceSecret = savedSecret.orEmpty()
-    OrbitNodeRuntime.apiClient.baseUrl = savedServer
-    OrbitNodeRuntime.apiClient.accessToken = savedToken
-    OrbitNodeRuntime.apiClient.deviceIdHeader = devId
+    OrbitNodeRuntime.ownerUserId = ownerUid
 
     _uiState.update {
       it.copy(
         deviceId = devId,
         deviceName = savedName,
         fingerprint = fp,
-        serverUrl = savedServer,
-        accountEmail = savedEmail,
-        isPaired = savedPaired,
+        accountEmail = ownerEmail,
+        ownerDisplayName = ownerDisplayName,
+        isPaired = true,
         pairedMasterName = savedMaster,
         safFolderUri = ctx.contentResolver.persistedUriPermissions.firstOrNull()?.uri?.toString()
       )
     }
+
     refreshDiagnostics()
-    if (savedPaired && !savedToken.isNullOrBlank()) {
+    viewModelScope.launch {
+      cloudRepo.upsertOwnerProfile(ownerDisplayName, ownerEmail)
+      registerNodeInCloud()
+      cloudRepo.addAuditLog(
+        actorRole = "NODE",
+        action = "NODE_CLOUD_ONLINE",
+        target = savedName,
+        outcome = "SUCCESS",
+        deviceId = devId
+      )
       connectStandby()
     }
+  }
+
+  private suspend fun registerNodeInCloud() {
+    val perms = permissionEngine.inspectAllPermissions()
+    val caps = capabilityEngine.detectCapabilities()
+    val tel = telemetryCollector.collectTelemetry()
+    val dev = DeviceRecord(
+      id = _uiState.value.deviceId,
+      ownerUserId = ownerUid,
+      deviceName = _uiState.value.deviceName,
+      manufacturer = Build.MANUFACTURER,
+      model = Build.MODEL,
+      oemVendor = OemCompatibilityProfile.detectVendor(),
+      androidVersion = Build.VERSION.RELEASE ?: "14",
+      sdkInt = Build.VERSION.SDK_INT,
+      nodeAppVersion = "1.0.0",
+      role = DeviceRole.NODE,
+      isOnline = true,
+      connectionQuality = ConnectionQuality.EXCELLENT,
+      latencyMs = 20,
+      lastSeenEpochMs = System.currentTimeMillis(),
+      screenSharingActive = OrbitScreenShareService.isProjectionActive(),
+      activeSessionId = OrbitNodeRuntime.activeSession.value?.id,
+      publicKeyFingerprint = _uiState.value.fingerprint,
+      telemetry = tel,
+      capabilities = caps,
+      permissions = perms
+    )
+    cloudRepo.upsertDevice(dev)
+      .onSuccess {
+        OrbitNodeRuntime.setCloudConnection(ConnectionQuality.EXCELLENT, 20)
+      }
+      .onFailure { err ->
+        OrbitNodeRuntime.setCloudConnection(ConnectionQuality.OFFLINE, 0)
+        _uiState.update { it.copy(statusMessage = translateCloudErrorArabic(err)) }
+      }
   }
 
   fun refreshDiagnostics() {
@@ -113,101 +159,53 @@ class OrbitNodeViewModel(application: Application) : AndroidViewModel(applicatio
     _uiState.update {
       it.copy(permissions = perms, capabilities = caps, telemetry = tel, safFolderUri = saf)
     }
-  }
-
-  fun updateServerAndName(serverUrl: String, deviceName: String) {
-    val clean = serverUrl.trim().trimEnd('/')
-    prefs.edit().putString("server_url", clean).putString("device_name", deviceName.trim()).apply()
-    OrbitNodeRuntime.apiClient.baseUrl = clean
-    _uiState.update { it.copy(serverUrl = clean, deviceName = deviceName.trim()) }
-  }
-
-  fun registerAndSignIn(email: String, password: String, onSuccess: () -> Unit) {
-    if (_uiState.value.serverUrl.isBlank()) {
-      _uiState.update { it.copy(statusMessage = "يرجى إدخال رابط خادم ORBIT MASTER (مثل http://192.168.0.102:8443) أو مسح رمز QR") }
-      return
-    }
     viewModelScope.launch {
-      _uiState.update { it.copy(isBusy = true, statusMessage = null) }
-      val api = OrbitNodeRuntime.apiClient
-      val authRes = api.login(LoginRequest(email.trim(), password)).let { login ->
-        if (login.isSuccess) login else api.register(RegisterRequest(email.trim(), password, _uiState.value.deviceName))
-      }
-      authRes.onSuccess { auth ->
-        keystore.storeEncryptedSecret("access_token", auth.tokens.accessToken)
-        api.accessToken = auth.tokens.accessToken
-        OrbitNodeRuntime.ownerUserId = auth.user.id
-        prefs.edit().putString("account_email", auth.user.email).apply()
+      cloudRepo.updateDeviceSnapshot(
+        deviceId = _uiState.value.deviceId,
+        telemetry = tel,
+        capabilities = caps,
+        permissions = perms,
+        screenSharingActive = OrbitScreenShareService.isProjectionActive(),
+        activeSessionId = OrbitNodeRuntime.activeSession.value?.id
+      )
+    }
+  }
 
-        val vendor = OemCompatibilityProfile.detectVendor()
-        val dev = DeviceRecord(
-          id = _uiState.value.deviceId,
-          ownerUserId = auth.user.id,
-          deviceName = _uiState.value.deviceName,
-          manufacturer = Build.MANUFACTURER,
-          model = Build.MODEL,
-          oemVendor = vendor,
-          androidVersion = Build.VERSION.RELEASE ?: "14",
-          sdkInt = Build.VERSION.SDK_INT,
-          nodeAppVersion = "1.0.0",
-          role = DeviceRole.NODE,
-          isOnline = true,
-          connectionQuality = ConnectionQuality.GOOD,
-          latencyMs = 15,
-          lastSeenEpochMs = System.currentTimeMillis(),
-          screenSharingActive = OrbitScreenShareService.isProjectionActive(),
-          publicKeyFingerprint = _uiState.value.fingerprint,
-          telemetry = telemetryCollector.collectTelemetry(),
-          capabilities = capabilityEngine.detectCapabilities(),
-          permissions = permissionEngine.inspectAllPermissions()
-        )
-        api.registerOrHeartbeatDevice(dev)
-        prefs.edit().putBoolean("is_paired", true).putString("master_name", "ربط مباشر بالحساب").apply()
-        _uiState.update {
-          it.copy(isBusy = false, accountEmail = auth.user.email, isPaired = true, statusMessage = "تم تسجيل الجهاز وربطه")
-        }
-        OrbitNodeRuntime.appendActivity("تم تسجيل الجهاز لحساب ${auth.user.email}")
-        connectStandby()
-        onSuccess()
-      }.onFailure { err ->
-        _uiState.update { it.copy(isBusy = false, statusMessage = err.message ?: "فشل تسجيل الجهاز") }
-      }
+  fun updateDeviceName(deviceName: String) {
+    val cleanName = deviceName.trim().ifBlank { "${Build.MANUFACTURER} ${Build.MODEL}" }
+    prefs.edit().putString("device_name", cleanName).apply()
+    _uiState.update { it.copy(deviceName = cleanName, statusMessage = "تم تحديث اسم الجهاز في السحابة") }
+    viewModelScope.launch {
+      registerNodeInCloud()
     }
   }
 
   fun parseQrOrCode(rawInput: String, onReadyForApproval: () -> Unit) {
     viewModelScope.launch {
       _uiState.update { it.copy(isBusy = true, statusMessage = null) }
-      val decoded = QrPairingCodec.decodeUri(rawInput)
-      val code = decoded.getOrNull()?.code ?: rawInput.trim().uppercase()
-      decoded.getOrNull()?.let { tok ->
-        updateServerAndName(tok.serverBaseUrl, _uiState.value.deviceName)
+      val decoded = QrPairingCodec.decodeUri(rawInput).getOrNull()
+      if (decoded != null && decoded.masterUserId.isNotBlank() && decoded.masterUserId != ownerUid) {
+        _uiState.update {
+          it.copy(
+            isBusy = false,
+            statusMessage = "رمز QR يعود لحساب Google مختلف. سجّل الدخول بنفس الحساب المستخدم في ORBIT MASTER."
+          )
+        }
+        return@launch
       }
-      val (pubB64, fp) = keystore.ensureHardwareOrKeystoreIdentity()
-      OrbitNodeRuntime.apiClient.claimPairing(
-        PairingClaimRequest(
-          code = code,
-          nodeDeviceId = _uiState.value.deviceId,
-          nodeDeviceName = _uiState.value.deviceName,
-          manufacturer = Build.MANUFACTURER,
-          model = Build.MODEL,
-          androidVersion = Build.VERSION.RELEASE ?: "14",
-          sdkInt = Build.VERSION.SDK_INT,
-          nodeAppVersion = "1.0.0",
-          publicKeyBase64 = pubB64,
-          publicKeyFingerprint = fp
-        )
+      val code = decoded?.code ?: rawInput.trim().uppercase()
+      cloudRepo.claimPairingByCode(
+        code = code,
+        nodeDeviceId = _uiState.value.deviceId,
+        nodeName = _uiState.value.deviceName
       ).onSuccess { token ->
-        _uiState.update { it.copy(isBusy = false, pendingPairingToken = token, statusMessage = "تم التحقق من الرمز") }
+        _uiState.update {
+          it.copy(isBusy = false, pendingPairingToken = token, statusMessage = "تم التحقق من رمز الاقتران السحابي")
+        }
         onReadyForApproval()
       }.onFailure { err ->
-        // If offline/local preview, still show parsed QR token when valid
-        val localTok = decoded.getOrNull()
-        if (localTok != null) {
-          _uiState.update { it.copy(isBusy = false, pendingPairingToken = localTok, statusMessage = "تمت قراءة QR محلياً — اتصل بالخادم لإتمام الربط") }
-          onReadyForApproval()
-        } else {
-          _uiState.update { it.copy(isBusy = false, statusMessage = err.message ?: "رمز QR أو كود الاقتران غير صالح") }
+        _uiState.update {
+          it.copy(isBusy = false, statusMessage = err.message ?: translateCloudErrorArabic(err))
         }
       }
     }
@@ -215,31 +213,47 @@ class OrbitNodeViewModel(application: Application) : AndroidViewModel(applicatio
 
   fun approvePendingPairing(approved: Boolean, onDone: () -> Unit) {
     val token = _uiState.value.pendingPairingToken ?: return
-    if (!approved) {
-      _uiState.update { it.copy(pendingPairingToken = null, statusMessage = "تم رفض الاقتران بواسطة المالك") }
-      OrbitNodeRuntime.appendActivity("رفض مالك الجهاز طلب الاقتران")
-      onDone()
-      return
+    viewModelScope.launch {
+      cloudRepo.approvePairingToken(token.tokenId, _uiState.value.deviceId, approved)
+        .onSuccess {
+          if (!approved) {
+            _uiState.update { it.copy(pendingPairingToken = null, statusMessage = "تم رفض الاقتران بواسطة مالك الجهاز") }
+            OrbitNodeRuntime.appendActivity("رفض مالك الجهاز طلب الاقتران")
+            cloudRepo.addAuditLog("NODE", "PAIRING_REJECTED", token.masterDeviceName, "REJECTED", _uiState.value.deviceId)
+            onDone()
+            return@onSuccess
+          }
+          prefs.edit()
+            .putBoolean("is_paired", true)
+            .putString("master_name", token.masterDeviceName)
+            .apply()
+          _uiState.update {
+            it.copy(
+              isPaired = true,
+              pairedMasterName = token.masterDeviceName,
+              pendingPairingToken = null,
+              statusMessage = "تم الاقتران السحابي مع ${token.masterDeviceName}"
+            )
+          }
+          OrbitNodeRuntime.appendActivity("تمت الموافقة على الاقتران السحابي مع ${token.masterDeviceName}")
+          cloudRepo.addAuditLog("NODE", "PAIRING_APPROVED", token.masterDeviceName, "SUCCESS", _uiState.value.deviceId)
+          registerNodeInCloud()
+          connectStandby()
+          onDone()
+        }
+        .onFailure { err ->
+          _uiState.update { it.copy(statusMessage = translateCloudErrorArabic(err)) }
+        }
     }
-    prefs.edit()
-      .putBoolean("is_paired", true)
-      .putString("master_name", token.masterDeviceName)
-      .apply()
-    _uiState.update {
-      it.copy(isPaired = true, pairedMasterName = token.masterDeviceName, pendingPairingToken = null, statusMessage = "تم الاقتران مع ${token.masterDeviceName}")
-    }
-    OrbitNodeRuntime.appendActivity("تمت الموافقة على الاقتران مع ${token.masterDeviceName}")
-    connectStandby()
-    onDone()
   }
 
   fun connectStandby() {
-    val token = keystore.readEncryptedSecret("access_token").orEmpty()
-    val secret = keystore.readEncryptedSecret("device_secret").orEmpty()
-    OrbitNodeRuntime.realtimeClient.connect(_uiState.value.serverUrl, _uiState.value.deviceId, token, secret)
     val svcIntent = Intent(ctx, OrbitConnectionService::class.java)
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) ctx.startForegroundService(svcIntent)
     else ctx.startService(svcIntent)
+    viewModelScope.launch {
+      registerNodeInCloud()
+    }
   }
 
   fun onSafFolderGranted(uri: Uri) {
@@ -258,31 +272,41 @@ class OrbitNodeViewModel(application: Application) : AndroidViewModel(applicatio
     val svcIntent = Intent(ctx, OrbitScreenShareService::class.java).apply {
       putExtra(OrbitScreenShareService.EXTRA_RESULT_CODE, resultCode)
       putExtra(OrbitScreenShareService.EXTRA_DATA_INTENT, data)
-      putExtra(OrbitScreenShareService.EXTRA_SESSION_ID, sess?.id ?: "local-preview")
+      putExtra(OrbitScreenShareService.EXTRA_SESSION_ID, sess?.id ?: "cloud-stream")
       putExtra(OrbitScreenShareService.EXTRA_MASTER_DEVICE_ID, sess?.masterDeviceId ?: "")
     }
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) ctx.startForegroundService(svcIntent)
     else ctx.startService(svcIntent)
-    OrbitNodeRuntime.appendActivity("بدأت مشاركة الشاشة عبر MediaProjection")
+    OrbitNodeRuntime.appendActivity("بدأت مشاركة الشاشة عبر السحابة (MediaProjection)")
     refreshDiagnostics()
   }
 
   fun emergencyKillSession() {
+    val activeId = activeSession.value?.id
     OrbitNodeRuntime.emergencyKillAll(ctx)
+    if (!activeId.isNullOrBlank()) {
+      viewModelScope.launch { cloudRepo.stopSession(activeId) }
+    }
     refreshDiagnostics()
   }
 
   fun unpairDevice(onUnpaired: () -> Unit) {
     viewModelScope.launch {
       OrbitNodeRuntime.emergencyKillAll(ctx)
-      OrbitNodeRuntime.realtimeClient.disconnect()
-      OrbitNodeRuntime.apiClient.unpairDevice(_uiState.value.deviceId)
-      keystore.clearSecret("access_token")
-      keystore.clearSecret("device_secret")
+      cloudRepo.unpairDevice(_uiState.value.deviceId)
+      cloudRepo.addAuditLog("NODE", "UNPAIR_DEVICE", _uiState.value.deviceName, "SUCCESS", _uiState.value.deviceId)
       prefs.edit().putBoolean("is_paired", false).remove("master_name").apply()
       ctx.stopService(Intent(ctx, OrbitConnectionService::class.java))
-      _uiState.update { it.copy(isPaired = false, pairedMasterName = "", statusMessage = "تم إلغاء ربط الجهاز") }
+      _uiState.update { it.copy(isPaired = false, pairedMasterName = "", statusMessage = "تم إلغاء ربط الجهاز من السحابة") }
       onUnpaired()
+    }
+  }
+
+  suspend fun stopCloudAndServiceForSignOut() {
+    withContext(NonCancellable) {
+      OrbitNodeRuntime.emergencyKillAll(ctx)
+      runCatching { ctx.stopService(Intent(ctx, OrbitConnectionService::class.java)) }
+      runCatching { ctx.stopService(Intent(ctx, OrbitScreenShareService::class.java)) }
     }
   }
 }

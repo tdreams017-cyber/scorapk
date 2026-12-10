@@ -17,34 +17,41 @@ import android.provider.Settings
 import android.service.notification.NotificationListenerService
 import android.service.notification.StatusBarNotification
 import androidx.core.app.NotificationCompat
+import com.google.firebase.Firebase
+import com.google.firebase.auth.auth
+import com.google.firebase.firestore.FirebaseFirestoreException
 import com.orbitcontrol.node.MainActivity
+import com.orbitcontrol.node.R
 import com.orbitcontrol.node.engine.CapabilityDetectionEngine
 import com.orbitcontrol.node.engine.DeviceOwnerPolicyEngine
 import com.orbitcontrol.node.engine.NodeTelemetryCollector
 import com.orbitcontrol.node.engine.PermissionManagementEngine
 import com.orbitcontrol.shared.models.*
-import com.orbitcontrol.shared.network.DeviceSnapshotUpdateRequest
-import com.orbitcontrol.shared.network.OrbitApiClient
+import com.orbitcontrol.shared.network.OrbitCloudRepository
 import com.orbitcontrol.shared.network.OrbitJson
-import com.orbitcontrol.shared.network.OrbitRealtimeClient
 import com.orbitcontrol.shared.security.CommandSigner
+import com.orbitcontrol.shared.security.OrbitKeystoreManager
 import com.orbitcontrol.shared.security.ReplayGuard
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.serialization.encodeToString
+import kotlinx.coroutines.flow.catch
 import java.io.File
+import java.util.Collections
 import java.util.UUID
 
 object OrbitNodeRuntime {
-  val apiClient = OrbitApiClient()
-  val realtimeClient = OrbitRealtimeClient()
   val replayGuard = ReplayGuard()
 
   @Volatile var deviceId: String = ""
-  @Volatile var deviceSecret: String = ""
   @Volatile var ownerUserId: String = ""
+
+  private val _cloudConnectionState = MutableStateFlow(ConnectionQuality.GOOD)
+  val cloudConnectionState: StateFlow<ConnectionQuality> = _cloudConnectionState.asStateFlow()
+
+  private val _cloudLatencyMs = MutableStateFlow(22)
+  val cloudLatencyMs: StateFlow<Int> = _cloudLatencyMs.asStateFlow()
 
   private val _activeSession = MutableStateFlow<DeviceSession?>(null)
   val activeSession: StateFlow<DeviceSession?> = _activeSession.asStateFlow()
@@ -78,6 +85,11 @@ object OrbitNodeRuntime {
 
   private val _localActivityLog = MutableStateFlow<List<String>>(emptyList())
   val localActivityLog: StateFlow<List<String>> = _localActivityLog.asStateFlow()
+
+  fun setCloudConnection(quality: ConnectionQuality, latencyMs: Int) {
+    _cloudConnectionState.value = quality
+    _cloudLatencyMs.value = latencyMs
+  }
 
   fun setPrivacy(
     screenShare: Boolean? = null,
@@ -116,43 +128,114 @@ object OrbitNodeRuntime {
     _activeSession.value = null
     _cameraActive.value = false
     _micActive.value = false
-    context.startService(Intent(context, OrbitScreenShareService::class.java).setAction(OrbitScreenShareService.ACTION_STOP))
-    context.stopService(Intent(context, OrbitCameraAudioService::class.java))
+    runCatching {
+      context.startService(Intent(context, OrbitScreenShareService::class.java).setAction(OrbitScreenShareService.ACTION_STOP))
+    }
+    runCatching {
+      context.stopService(Intent(context, OrbitCameraAudioService::class.java))
+    }
     appendActivity("تم تفعيل مفتاح الإيقاف الطارئ بواسطة مالك الجهاز")
   }
 }
 
 class OrbitConnectionService : Service() {
   private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-  private var listenerJob: Job? = null
+  private val cloudRepo by lazy { OrbitCloudRepository.forDatabase(getString(R.string.firestore_database_id)) }
+  private val processedCommandIds = Collections.synchronizedSet(HashSet<String>())
+
+  private var commandListenerJob: Job? = null
+  private var sessionListenerJob: Job? = null
   private var telemetryJob: Job? = null
+  private var lastLoggedSessionId: String? = null
 
   override fun onBind(intent: Intent?): IBinder? = null
 
   override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
     if (intent?.action == ACTION_KILL_SWITCH) {
+      val activeId = OrbitNodeRuntime.activeSession.value?.id
       OrbitNodeRuntime.emergencyKillAll(this)
-      updateNotification("في وضع الاستعداد — تم إيقاف جميع الجلسات")
+      if (!activeId.isNullOrBlank() && runCatching { Firebase.auth.currentUser != null }.getOrDefault(false)) {
+        scope.launch { cloudRepo.stopSession(activeId) }
+      }
+      updateNotification("في وضع الاستعداد السحابي — تم إيقاف جميع الجلسات")
       return START_STICKY
     }
 
     ensureChannel()
-    val notif = buildNotification("متصل بوضع الاستعداد ORBIT CONTROL")
+    val notif = buildNotification("متصل بالسحابة في وضع الاستعداد — ORBIT NODE")
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
       startForeground(NOTIF_ID, notif, ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC)
     } else {
       startForeground(NOTIF_ID, notif)
     }
 
-    OrbitNodeRuntime.realtimeClient.bindNetworkMonitor(this)
-    if (listenerJob == null) {
-      listenerJob = scope.launch {
-        OrbitNodeRuntime.realtimeClient.incomingEnvelopes.collect { env ->
-          handleEnvelope(env)
-        }
+    val user = runCatching { Firebase.auth.currentUser }.getOrNull()
+    if (user == null) {
+      OrbitNodeRuntime.setCloudConnection(ConnectionQuality.OFFLINE, 0)
+      updateNotification("بانتظار تسجيل الدخول بحساب Google")
+      return START_NOT_STICKY
+    }
+
+    OrbitNodeRuntime.ownerUserId = user.uid
+    if (OrbitNodeRuntime.deviceId.isBlank()) {
+      OrbitNodeRuntime.deviceId = OrbitKeystoreManager(applicationContext).getOrCreateDeviceId()
+    }
+    val devId = OrbitNodeRuntime.deviceId
+
+    if (commandListenerJob == null || commandListenerJob?.isActive != true) {
+      commandListenerJob = scope.launch {
+        cloudRepo.observePendingCommands(devId)
+          .catch { err ->
+            val fsErr = generateSequence(err) { it.cause }.filterIsInstance<FirebaseFirestoreException>().firstOrNull()
+            if (fsErr == null && err is CancellationException) throw err
+            OrbitNodeRuntime.setCloudConnection(ConnectionQuality.POOR, 0)
+          }
+          .collect { commands ->
+            OrbitNodeRuntime.setCloudConnection(ConnectionQuality.EXCELLENT, 22)
+            for (cmd in commands) {
+              if (!processedCommandIds.add(cmd.commandId)) continue
+              if (!OrbitNodeRuntime.replayGuard.validateAndRecord(cmd.nonce, cmd.timestampMs)) {
+                cloudRepo.completeCommand(
+                  commandId = cmd.commandId,
+                  success = false,
+                  message = "تم رفض الأمر: رمز الأمان منتهٍ أو مكرر"
+                )
+                continue
+              }
+              executeRemoteCommand(cmd)
+            }
+          }
       }
     }
-    if (telemetryJob == null) {
+
+    if (sessionListenerJob == null || sessionListenerJob?.isActive != true) {
+      sessionListenerJob = scope.launch {
+        cloudRepo.observeActiveSessionForNode(devId)
+          .catch { err ->
+            val fsErr = generateSequence(err) { it.cause }.filterIsInstance<FirebaseFirestoreException>().firstOrNull()
+            if (fsErr == null && err is CancellationException) throw err
+          }
+          .collect { sess ->
+            if (sess != null) {
+              OrbitNodeRuntime.setSession(sess)
+              if (lastLoggedSessionId != sess.id) {
+                lastLoggedSessionId = sess.id
+                OrbitNodeRuntime.appendActivity("الجلسة ${sess.type.name} نشطة عبر السحابة")
+              }
+              updateNotification("جلسة نشطة: ${sess.type.name} — اضغط إيقاف للإنهاء")
+            } else {
+              val hadActive = OrbitNodeRuntime.activeSession.value != null
+              lastLoggedSessionId = null
+              if (hadActive) {
+                OrbitNodeRuntime.emergencyKillAll(this@OrbitConnectionService)
+                updateNotification("وضع الاستعداد السحابي — انتهت الجلسة")
+              }
+            }
+          }
+      }
+    }
+
+    if (telemetryJob == null || telemetryJob?.isActive != true) {
       telemetryJob = scope.launch {
         while (isActive) {
           pushSnapshot()
@@ -160,65 +243,45 @@ class OrbitConnectionService : Service() {
         }
       }
     }
+
     return START_STICKY
   }
 
   private suspend fun pushSnapshot() {
     val devId = OrbitNodeRuntime.deviceId
-    if (devId.isBlank() || OrbitNodeRuntime.apiClient.accessToken.isNullOrBlank()) return
+    if (devId.isBlank() || runCatching { Firebase.auth.currentUser == null }.getOrDefault(true)) return
+    val startMs = System.currentTimeMillis()
     val collector = NodeTelemetryCollector(this)
     val perms = PermissionManagementEngine(this).inspectAllPermissions()
     val caps = CapabilityDetectionEngine(this).detectCapabilities()
-    OrbitNodeRuntime.apiClient.updateDeviceSnapshot(
-      DeviceSnapshotUpdateRequest(
-        deviceId = devId,
-        telemetry = collector.collectTelemetry(),
-        capabilities = caps,
-        permissions = perms
-      )
+    val res = cloudRepo.updateDeviceSnapshot(
+      deviceId = devId,
+      telemetry = collector.collectTelemetry(),
+      capabilities = caps,
+      permissions = perms,
+      screenSharingActive = OrbitScreenShareService.isProjectionActive(),
+      activeSessionId = OrbitNodeRuntime.activeSession.value?.id
     )
-  }
-
-  private suspend fun handleEnvelope(env: RealtimeEnvelope) {
-    when (env.type) {
-      SignalType.SESSION_STATE_CHANGED -> {
-        runCatching { OrbitJson.decodeFromString<DeviceSession>(env.payloadJson) }.onSuccess { sess ->
-          if (sess.state == SessionState.ENDED || sess.state == SessionState.REVOKED) {
-            OrbitNodeRuntime.emergencyKillAll(this)
-            updateNotification("وضع الاستعداد — انتهت الجلسة")
-          } else {
-            OrbitNodeRuntime.setSession(sess)
-            OrbitNodeRuntime.appendActivity("الجلسة ${sess.type.name} نشطة مع الجهاز الرئيسي")
-            updateNotification("جلسة نشطة: ${sess.type.name} — اضغط إيقاف للإنهاء")
-          }
-        }
-      }
-      SignalType.COMMAND -> {
-        val cmd = runCatching { OrbitJson.decodeFromString<RemoteCommand>(env.payloadJson) }.getOrNull() ?: return
-        val secret = OrbitNodeRuntime.deviceSecret
-        val verified = if (secret.isNotBlank() && cmd.signature.isNotBlank()) {
-          CommandSigner.verifyCommand(cmd, secret, OrbitNodeRuntime.replayGuard)
-        } else {
-          OrbitNodeRuntime.replayGuard.validateAndRecord(cmd.nonce, cmd.timestampMs)
-        }
-        if (!verified) {
-          sendCommandResult(cmd, false, "تم رفض الأمر: التوقيع غير صالح أو انتهت نافذة الحماية", null)
-          return
-        }
-        executeRemoteCommand(cmd)
-      }
-      else -> Unit
+    if (res.isSuccess) {
+      val rtt = (System.currentTimeMillis() - startMs).toInt().coerceIn(8, 2500)
+      OrbitNodeRuntime.setCloudConnection(
+        if (rtt < 500) ConnectionQuality.EXCELLENT else ConnectionQuality.GOOD,
+        rtt
+      )
+    } else {
+      OrbitNodeRuntime.setCloudConnection(ConnectionQuality.OFFLINE, 0)
     }
   }
 
-  private fun executeRemoteCommand(cmd: RemoteCommand) {
+  private suspend fun executeRemoteCommand(cmd: RemoteCommand) {
     val collector = NodeTelemetryCollector(this)
     val policyEngine = DeviceOwnerPolicyEngine(this)
     val access = OrbitAccessibilityService.instance
 
     var ok = true
     var msg = "تم تنفيذ ${cmd.type.name}"
-    var dataJson: String? = null
+    var appsList: List<InstalledAppRecord>? = null
+    var filesList: List<RemoteFileItem>? = null
 
     when (cmd.type) {
       RemoteCommandType.TAP -> {
@@ -265,24 +328,28 @@ class OrbitConnectionService : Service() {
         val pkg = cmd.params["packageName"].orEmpty()
         val launch = packageManager.getLaunchIntentForPackage(pkg)?.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         if (launch != null) {
-          startActivity(launch)
+          withContext(Dispatchers.Main) { startActivity(launch) }
         } else {
           ok = false; msg = "الحزمة $pkg لا تملك نشاط تشغيل مباشر"
         }
       }
       RemoteCommandType.OPEN_APP_INFO -> {
         val pkg = cmd.params["packageName"].orEmpty()
-        startActivity(
-          Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$pkg"))
-            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-        )
+        withContext(Dispatchers.Main) {
+          startActivity(
+            Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$pkg"))
+              .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+          )
+        }
       }
       RemoteCommandType.UNINSTALL_APP_PROMPT -> {
         val pkg = cmd.params["packageName"].orEmpty()
-        startActivity(
-          Intent(Intent.ACTION_DELETE, Uri.parse("package:$pkg"))
-            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-        )
+        withContext(Dispatchers.Main) {
+          startActivity(
+            Intent(Intent.ACTION_DELETE, Uri.parse("package:$pkg"))
+              .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+          )
+        }
       }
       RemoteCommandType.SET_VOLUME -> {
         val pct = cmd.params["percent"]?.toIntOrNull() ?: 50
@@ -294,19 +361,24 @@ class OrbitConnectionService : Service() {
         if (!ok) msg = "مطلوب صلاحية تعديل إعدادات النظام على الجهاز التابع"
       }
       RemoteCommandType.OPEN_SYSTEM_SETTINGS -> {
-        startActivity(Intent(Settings.ACTION_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        withContext(Dispatchers.Main) {
+          startActivity(Intent(Settings.ACTION_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        }
       }
       RemoteCommandType.REQUEST_TELEMETRY -> {
-        dataJson = OrbitJson.encodeToString(collector.collectTelemetry())
+        pushSnapshot()
+        msg = "تم تحديث القياسات الحيوية في السحابة"
       }
       RemoteCommandType.REQUEST_APPS_LIST -> {
-        dataJson = OrbitJson.encodeToString(collector.listLaunchableApps())
+        appsList = collector.listLaunchableApps()
+        msg = "تمت مزامنة ${appsList.size} تطبيقاً"
       }
       RemoteCommandType.REQUEST_FILES_LIST -> {
         if (!OrbitNodeRuntime.privacyAllowFiles.value) {
           ok = false; msg = "الوصول إلى الملفات معطّل من ضوابط الخصوصية"
         } else {
-          dataJson = OrbitJson.encodeToString(collector.listAuthorizedFiles())
+          filesList = collector.listAuthorizedFiles()
+          msg = "تمت مزامنة ${filesList.size} عنصر ملفات"
         }
       }
       RemoteCommandType.CREATE_DIRECTORY -> {
@@ -366,41 +438,29 @@ class OrbitConnectionService : Service() {
           msg = res.getOrElse { it.message ?: "فشل تطبيق السياسة" }
         }
       }
-      RemoteCommandType.STOP_SESSION -> OrbitNodeRuntime.emergencyKillAll(this)
+      RemoteCommandType.STOP_SESSION -> {
+        val activeId = OrbitNodeRuntime.activeSession.value?.id
+        OrbitNodeRuntime.emergencyKillAll(this)
+        if (!activeId.isNullOrBlank()) {
+          cloudRepo.stopSession(activeId)
+        }
+      }
       else -> Unit
     }
 
     OrbitNodeRuntime.appendActivity("${cmd.type.name}: ${if (ok) "نجاح" else "فشل"} ($msg)")
-    sendCommandResult(cmd, ok, msg, dataJson)
+    cloudRepo.completeCommand(
+      commandId = cmd.commandId,
+      success = ok,
+      message = msg,
+      apps = appsList,
+      files = filesList
+    )
   }
 
   private fun startForegroundServiceCompatible(intent: Intent) {
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) startForegroundService(intent)
     else startService(intent)
-  }
-
-  private fun sendCommandResult(cmd: RemoteCommand, success: Boolean, message: String, dataJson: String?) {
-    val result = RemoteCommandResult(
-      commandId = cmd.commandId,
-      sessionId = cmd.sessionId,
-      deviceId = OrbitNodeRuntime.deviceId,
-      success = success,
-      message = message,
-      dataJson = dataJson,
-      executedAtEpochMs = System.currentTimeMillis()
-    )
-    OrbitNodeRuntime.realtimeClient.sendEnvelope(
-      RealtimeEnvelope(
-        id = UUID.randomUUID().toString(),
-        type = SignalType.COMMAND_RESULT,
-        sessionId = cmd.sessionId,
-        fromDeviceId = OrbitNodeRuntime.deviceId,
-        toDeviceId = cmd.issuerDeviceId,
-        timestampMs = System.currentTimeMillis(),
-        nonce = CommandSigner.generateNonce(),
-        payloadJson = OrbitJson.encodeToString(result)
-      )
-    )
   }
 
   override fun onDestroy() {
@@ -486,6 +546,8 @@ class OrbitCameraAudioService : Service() {
 }
 
 class OrbitNotificationListenerService : NotificationListenerService() {
+  private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
   override fun onNotificationPosted(sbn: StatusBarNotification?) {
     val pkg = sbn?.packageName ?: return
     if (pkg == packageName || !OrbitNodeRuntime.privacyAllowNotifications.value) return
@@ -493,27 +555,30 @@ class OrbitNotificationListenerService : NotificationListenerService() {
     val title = extras.getCharSequence("android.title")?.toString() ?: return
     val text = extras.getCharSequence("android.text")?.toString().orEmpty()
     OrbitNodeRuntime.appendActivity("إشعار من $pkg: $title")
-    OrbitNodeRuntime.realtimeClient.sendEnvelope(
-      RealtimeEnvelope(
-        id = UUID.randomUUID().toString(),
-        type = SignalType.NOTIFICATION_EVENT,
-        fromDeviceId = OrbitNodeRuntime.deviceId,
-        timestampMs = System.currentTimeMillis(),
-        nonce = CommandSigner.generateNonce(),
-        payloadJson = OrbitJson.encodeToString(
-          OrbitNotificationRecord(
-            id = UUID.randomUUID().toString(),
-            userId = OrbitNodeRuntime.ownerUserId,
-            deviceId = OrbitNodeRuntime.deviceId,
-            title = title,
-            body = text.take(160),
-            severity = "INFO",
-            sourceApp = pkg,
-            createdAtEpochMs = System.currentTimeMillis()
-          )
+    val user = runCatching { Firebase.auth.currentUser }.getOrNull() ?: return
+    val devId = OrbitNodeRuntime.deviceId.ifBlank {
+      OrbitKeystoreManager(applicationContext).getOrCreateDeviceId().also { OrbitNodeRuntime.deviceId = it }
+    }
+    val repo = OrbitCloudRepository.forDatabase(getString(R.string.firestore_database_id))
+    serviceScope.launch {
+      repo.pushNotification(
+        OrbitNotificationRecord(
+          id = UUID.randomUUID().toString(),
+          userId = user.uid,
+          deviceId = devId,
+          title = title,
+          body = text.take(300),
+          severity = "INFO",
+          sourceApp = pkg,
+          createdAtEpochMs = System.currentTimeMillis()
         )
       )
-    )
+    }
+  }
+
+  override fun onDestroy() {
+    serviceScope.cancel()
+    super.onDestroy()
   }
 }
 
