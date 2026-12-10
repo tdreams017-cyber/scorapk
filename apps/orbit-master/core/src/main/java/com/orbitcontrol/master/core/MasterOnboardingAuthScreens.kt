@@ -122,7 +122,10 @@ fun MasterLoginScreen(
   onLogin: (String, String, String) -> Unit,
   onGoRegister: () -> Unit
 ) {
-  var serverUrl by remember(ui.serverUrl) { mutableStateOf(ui.serverUrl) }
+  var useEmbedded by remember(ui.isEmbeddedServerMode) { mutableStateOf(ui.isEmbeddedServerMode) }
+  var serverUrl by remember(ui.serverUrl) {
+    mutableStateOf(if (ui.isEmbeddedServerMode) "" else ui.serverUrl)
+  }
   var email by remember { mutableStateOf("") }
   var password by remember { mutableStateOf("") }
 
@@ -135,12 +138,21 @@ fun MasterLoginScreen(
     }
     LazyColumn(contentPadding = PaddingValues(20.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
       item {
-        OutlinedTextField(
-          value = serverUrl,
-          onValueChange = { serverUrl = it },
-          label = { Text("رابط الخادم الموحّد") },
-          modifier = Modifier.fillMaxWidth().testTag("login_server_input")
+        ServerModeSelector(
+          useEmbedded = useEmbedded,
+          lanRelayUrl = ui.lanRelayUrl,
+          onModeChange = { useEmbedded = it }
         )
+      }
+      if (!useEmbedded) {
+        item {
+          OutlinedTextField(
+            value = serverUrl,
+            onValueChange = { serverUrl = it },
+            label = { Text("رابط الخادم الخارجي (مثل https://... أو http://192.168.x.x:8443)") },
+            modifier = Modifier.fillMaxWidth().testTag("login_server_input")
+          )
+        }
       }
       item {
         OutlinedTextField(
@@ -163,10 +175,11 @@ fun MasterLoginScreen(
         item { Text(ui.bannerMessage, color = OrbitColors.AmberWarning, style = MaterialTheme.typography.bodyMedium) }
       }
       item {
+        val targetServer = if (useEmbedded) com.orbitcontrol.shared.network.OrbitNetworkUtils.EMBEDDED_LOOPBACK_URL else serverUrl
         OrbitGradientButton(
           text = if (ui.isLoading) "جاري التحقق..." else "دخول إلى ORBIT MASTER",
-          enabled = !ui.isLoading && email.contains("@") && password.length >= 8,
-          onClick = { onLogin(serverUrl, email, password) },
+          enabled = !ui.isLoading && email.contains("@") && password.length >= 8 && (useEmbedded || serverUrl.isNotBlank()),
+          onClick = { onLogin(targetServer, email, password) },
           testTag = "login_submit_button",
           modifier = Modifier.fillMaxWidth()
         )
@@ -186,7 +199,10 @@ fun MasterRegisterScreen(
   onBack: () -> Unit,
   onRegister: (String, String, String, String) -> Unit
 ) {
-  var serverUrl by remember(ui.serverUrl) { mutableStateOf(ui.serverUrl) }
+  var useEmbedded by remember(ui.isEmbeddedServerMode) { mutableStateOf(ui.isEmbeddedServerMode) }
+  var serverUrl by remember(ui.serverUrl) {
+    mutableStateOf(if (ui.isEmbeddedServerMode) "" else ui.serverUrl)
+  }
   var displayName by remember { mutableStateOf("") }
   var email by remember { mutableStateOf("") }
   var password by remember { mutableStateOf("") }
@@ -200,12 +216,21 @@ fun MasterRegisterScreen(
     }
     LazyColumn(contentPadding = PaddingValues(20.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
       item {
-        OutlinedTextField(
-          value = serverUrl,
-          onValueChange = { serverUrl = it },
-          label = { Text("رابط الخادم الموحّد") },
-          modifier = Modifier.fillMaxWidth()
+        ServerModeSelector(
+          useEmbedded = useEmbedded,
+          lanRelayUrl = ui.lanRelayUrl,
+          onModeChange = { useEmbedded = it }
         )
+      }
+      if (!useEmbedded) {
+        item {
+          OutlinedTextField(
+            value = serverUrl,
+            onValueChange = { serverUrl = it },
+            label = { Text("رابط الخادم الخارجي (مثل https://... أو http://192.168.x.x:8443)") },
+            modifier = Modifier.fillMaxWidth()
+          )
+        }
       }
       item {
         OutlinedTextField(
@@ -236,13 +261,55 @@ fun MasterRegisterScreen(
         item { Text(ui.bannerMessage, color = OrbitColors.AmberWarning) }
       }
       item {
+        val targetServer = if (useEmbedded) com.orbitcontrol.shared.network.OrbitNetworkUtils.EMBEDDED_LOOPBACK_URL else serverUrl
         OrbitGradientButton(
           text = if (ui.isLoading) "جاري إنشاء الحساب..." else "إنشاء الحساب ودخول لوحة التحكم",
-          enabled = !ui.isLoading && displayName.isNotBlank() && email.contains("@") && password.length >= 8,
-          onClick = { onRegister(serverUrl, displayName, email, password) },
+          enabled = !ui.isLoading && displayName.isNotBlank() && email.contains("@") && password.length >= 8 && (useEmbedded || serverUrl.isNotBlank()),
+          onClick = { onRegister(targetServer, displayName, email, password) },
           testTag = "register_submit_button",
           modifier = Modifier.fillMaxWidth()
         )
+      }
+    }
+  }
+}
+
+@Composable
+private fun ServerModeSelector(
+  useEmbedded: Boolean,
+  lanRelayUrl: String?,
+  onModeChange: (Boolean) -> Unit
+) {
+  Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+      FilterChip(
+        selected = useEmbedded,
+        onClick = { onModeChange(true) },
+        label = { Text("خادم مدمج (يعمل فوراً)") },
+        leadingIcon = { Icon(Icons.Default.Hub, contentDescription = null, modifier = Modifier.size(16.dp)) }
+      )
+      FilterChip(
+        selected = !useEmbedded,
+        onClick = { onModeChange(false) },
+        label = { Text("خادم خارجي مخصص") },
+        leadingIcon = { Icon(Icons.Default.Cloud, contentDescription = null, modifier = Modifier.size(16.dp)) }
+      )
+    }
+    if (useEmbedded) {
+      OrbitGlassCard(contentPadding = PaddingValues(12.dp)) {
+        Text(
+          "يعمل الخادم محلياً داخل ORBIT MASTER بدون الحاجة لخادم خارجي.",
+          style = MaterialTheme.typography.bodyMedium,
+          color = OrbitColors.EmeraldOnline
+        )
+        if (!lanRelayUrl.isNullOrBlank()) {
+          Spacer(Modifier.height(4.dp))
+          Text(
+            "عنوان ربط ORBIT NODE على نفس شبكة Wi-Fi:\n$lanRelayUrl",
+            style = MaterialTheme.typography.labelSmall,
+            color = OrbitColors.CyanPulse
+          )
+        }
       }
     }
   }

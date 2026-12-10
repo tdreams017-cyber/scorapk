@@ -65,4 +65,17 @@ class OrbitMasterTest {
     vm.updateServerUrl("https://orbit.example.com:8443/")
     assertEquals("https://orbit.example.com:8443", vm.uiState.value.serverUrl)
   }
+
+  @Test
+  fun embeddedServer_registersAndLogsInUserSuccessfully() = kotlinx.coroutines.runBlocking {
+    val ctx = androidx.test.core.app.ApplicationProvider.getApplicationContext<android.app.Application>()
+    val port = OrbitEmbeddedServer.ensureStarted(ctx)
+    val api = com.orbitcontrol.shared.network.OrbitApiClient("http://127.0.0.1:$port")
+    val email = "worm_${System.currentTimeMillis()}@example.com"
+    val reg = api.register(com.orbitcontrol.shared.models.RegisterRequest(email, "SecretPass123", "WORM"))
+    org.junit.Assert.assertTrue(reg.isSuccess)
+    val login = api.login(com.orbitcontrol.shared.models.LoginRequest(email, "SecretPass123"))
+    org.junit.Assert.assertTrue(login.isSuccess)
+    assertEquals(email, login.getOrThrow().user.email)
+  }
 }

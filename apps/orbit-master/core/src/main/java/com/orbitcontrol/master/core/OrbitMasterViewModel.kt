@@ -26,6 +26,8 @@ import java.util.UUID
 data class OrbitMasterUiState(
   val masterDeviceId: String = "",
   val serverUrl: String = OrbitApiClient.DEFAULT_SERVER_URL,
+  val isEmbeddedServerMode: Boolean = OrbitNetworkUtils.isEmbeddedOrLocalUrl(OrbitApiClient.DEFAULT_SERVER_URL),
+  val lanRelayUrl: String? = OrbitNetworkUtils.detectLanIpAddress()?.let { "http://$it:8443" },
   val currentUser: OrbitUser? = null,
   val isAuthenticated: Boolean = false,
   val isLoading: Boolean = false,
@@ -63,16 +65,25 @@ class OrbitMasterViewModel(application: Application) : AndroidViewModel(applicat
   private val prefs = ctx.getSharedPreferences("orbit_master_prefs", Context.MODE_PRIVATE)
   private val keystore = OrbitKeystoreManager(ctx)
 
-  val apiClient = OrbitApiClient(
-    prefs.getString("server_url", OrbitApiClient.DEFAULT_SERVER_URL) ?: OrbitApiClient.DEFAULT_SERVER_URL
-  )
+  private val initialSavedUrl = run {
+    val raw = prefs.getString("server_url", OrbitApiClient.DEFAULT_SERVER_URL) ?: OrbitApiClient.DEFAULT_SERVER_URL
+    if (OrbitNetworkUtils.isEmbeddedOrLocalUrl(raw)) {
+      OrbitNetworkUtils.EMBEDDED_LOOPBACK_URL.also { prefs.edit().putString("server_url", it).apply() }
+    } else {
+      raw
+    }
+  }
+
+  val apiClient = OrbitApiClient(initialSavedUrl)
   val realtimeClient = OrbitRealtimeClient()
   private val transferManager = ChunkedFileTransferManager(apiClient)
 
   private val _uiState = MutableStateFlow(
     OrbitMasterUiState(
       masterDeviceId = keystore.getOrCreateDeviceId(),
-      serverUrl = apiClient.baseUrl
+      serverUrl = apiClient.baseUrl,
+      isEmbeddedServerMode = OrbitNetworkUtils.isEmbeddedOrLocalUrl(apiClient.baseUrl),
+      lanRelayUrl = OrbitNetworkUtils.detectLanIpAddress()?.let { "http://$it:8443" }
     )
   )
   val uiState: StateFlow<OrbitMasterUiState> = _uiState.asStateFlow()
@@ -91,11 +102,14 @@ class OrbitMasterViewModel(application: Application) : AndroidViewModel(applicat
       _uiState.update {
         it.copy(
           isAuthenticated = true,
-          currentUser = OrbitUser(savedUserId, savedEmail, savedName ?: "Owner", System.currentTimeMillis())
+          currentUser = OrbitUser(savedUserId, savedEmail, savedName ?: "المالك", System.currentTimeMillis())
         )
       }
-      connectRealtime(savedToken)
-      refreshAll()
+      viewModelScope.launch {
+        ensureServerReady()
+        connectRealtime(savedToken)
+        refreshAll()
+      }
     }
 
     viewModelScope.launch {
@@ -105,16 +119,42 @@ class OrbitMasterViewModel(application: Application) : AndroidViewModel(applicat
     }
   }
 
+  private suspend fun ensureServerReady() {
+    val curUrl = _uiState.value.serverUrl
+    if (OrbitNetworkUtils.isEmbeddedOrLocalUrl(curUrl)) {
+      val port = withContext(Dispatchers.IO) { OrbitEmbeddedServer.ensureStarted(ctx) }
+      val localUrl = "http://127.0.0.1:$port"
+      apiClient.baseUrl = localUrl
+      _uiState.update {
+        it.copy(
+          serverUrl = localUrl,
+          isEmbeddedServerMode = true,
+          lanRelayUrl = OrbitEmbeddedServer.lanBaseUrl()
+        )
+      }
+    }
+  }
+
   fun updateServerUrl(url: String) {
     val clean = url.trim().trimEnd('/')
-    prefs.edit().putString("server_url", clean).apply()
-    apiClient.baseUrl = clean
-    _uiState.update { it.copy(serverUrl = clean, bannerMessage = "تم تعيين عنوان الخادم إلى $clean") }
+    val embedded = OrbitNetworkUtils.isEmbeddedOrLocalUrl(clean)
+    val resolved = if (embedded) OrbitNetworkUtils.EMBEDDED_LOOPBACK_URL else clean
+    prefs.edit().putString("server_url", resolved).apply()
+    apiClient.baseUrl = resolved
+    _uiState.update {
+      it.copy(
+        serverUrl = resolved,
+        isEmbeddedServerMode = embedded,
+        lanRelayUrl = OrbitNetworkUtils.detectLanIpAddress()?.let { ip -> "http://$ip:${OrbitEmbeddedServer.currentPort()}" },
+        bannerMessage = if (embedded) "تم تفعيل الخادم المدمج على الهاتف" else "تم تعيين عنوان الخادم إلى $resolved"
+      )
+    }
   }
 
   fun register(email: String, password: String, displayName: String, onSuccess: () -> Unit) {
     viewModelScope.launch {
       _uiState.update { it.copy(isLoading = true, bannerMessage = null) }
+      ensureServerReady()
       apiClient.register(RegisterRequest(email.trim(), password, displayName.trim()))
         .onSuccess { auth -> onAuthSucceeded(auth, onSuccess) }
         .onFailure { err -> _uiState.update { it.copy(isLoading = false, bannerMessage = err.message ?: "فشل إنشاء الحساب") } }
@@ -124,6 +164,7 @@ class OrbitMasterViewModel(application: Application) : AndroidViewModel(applicat
   fun login(email: String, password: String, onSuccess: () -> Unit) {
     viewModelScope.launch {
       _uiState.update { it.copy(isLoading = true, bannerMessage = null) }
+      ensureServerReady()
       apiClient.login(LoginRequest(email.trim(), password))
         .onSuccess { auth -> onAuthSucceeded(auth, onSuccess) }
         .onFailure { err -> _uiState.update { it.copy(isLoading = false, bannerMessage = err.message ?: "فشل تسجيل الدخول") } }
@@ -241,6 +282,7 @@ class OrbitMasterViewModel(application: Application) : AndroidViewModel(applicat
   fun generatePairingQr(mode: PairingMode) {
     viewModelScope.launch {
       _uiState.update { it.copy(isLoading = true, bannerMessage = null) }
+      ensureServerReady()
       apiClient.createPairingToken(
         CreatePairingTokenRequest(
           masterDeviceId = _uiState.value.masterDeviceId,

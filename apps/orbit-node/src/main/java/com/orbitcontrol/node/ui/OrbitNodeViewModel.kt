@@ -29,7 +29,7 @@ data class OrbitNodeUiState(
   val deviceId: String = "",
   val deviceName: String = "${Build.MANUFACTURER} ${Build.MODEL}",
   val fingerprint: String = "",
-  val serverUrl: String = OrbitApiClient.DEFAULT_SERVER_URL,
+  val serverUrl: String = "",
   val accountEmail: String = "",
   val isPaired: Boolean = false,
   val pairedMasterName: String = "",
@@ -70,7 +70,10 @@ class OrbitNodeViewModel(application: Application) : AndroidViewModel(applicatio
   init {
     val devId = keystore.getOrCreateDeviceId()
     val (_, fp) = keystore.ensureHardwareOrKeystoreIdentity()
-    val savedServer = prefs.getString("server_url", OrbitApiClient.DEFAULT_SERVER_URL) ?: OrbitApiClient.DEFAULT_SERVER_URL
+    val rawSavedServer = prefs.getString("server_url", "").orEmpty()
+    val savedServer = if (!com.orbitcontrol.shared.network.OrbitNetworkUtils.isEmulator() &&
+      rawSavedServer == com.orbitcontrol.shared.network.OrbitNetworkUtils.LEGACY_EMULATOR_URL
+    ) "" else rawSavedServer
     val savedName = prefs.getString("device_name", "${Build.MANUFACTURER} ${Build.MODEL}") ?: "ORBIT NODE"
     val savedEmail = prefs.getString("account_email", "") ?: ""
     val savedPaired = prefs.getBoolean("is_paired", false)
@@ -120,6 +123,10 @@ class OrbitNodeViewModel(application: Application) : AndroidViewModel(applicatio
   }
 
   fun registerAndSignIn(email: String, password: String, onSuccess: () -> Unit) {
+    if (_uiState.value.serverUrl.isBlank()) {
+      _uiState.update { it.copy(statusMessage = "يرجى إدخال رابط خادم ORBIT MASTER (مثل http://192.168.0.102:8443) أو مسح رمز QR") }
+      return
+    }
     viewModelScope.launch {
       _uiState.update { it.copy(isBusy = true, statusMessage = null) }
       val api = OrbitNodeRuntime.apiClient

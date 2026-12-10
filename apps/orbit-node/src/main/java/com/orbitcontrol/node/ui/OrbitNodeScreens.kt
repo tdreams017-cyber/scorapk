@@ -296,7 +296,14 @@ private fun NodeRegistrationScreen(
         }
       }
       item {
-        OutlinedTextField(value = serverUrl, onValueChange = { serverUrl = it }, label = { Text("رابط خادم ORBIT") }, modifier = Modifier.fillMaxWidth())
+        OutlinedTextField(
+          value = serverUrl,
+          onValueChange = { serverUrl = it },
+          label = { Text("رابط خادم ORBIT MASTER") },
+          placeholder = { Text("مثال: http://192.168.0.102:8443") },
+          supportingText = { Text("أدخل العنوان الظاهر في ORBIT MASTER على نفس شبكة Wi-Fi أو رابط الخادم الخارجي.") },
+          modifier = Modifier.fillMaxWidth()
+        )
       }
       item {
         OutlinedTextField(value = deviceName, onValueChange = { deviceName = it }, label = { Text("اسم الجهاز الظاهر") }, modifier = Modifier.fillMaxWidth())
@@ -319,7 +326,7 @@ private fun NodeRegistrationScreen(
       item {
         OrbitGradientButton(
           text = if (ui.isBusy) "جاري التسجيل..." else "تسجيل وربط الجهاز",
-          enabled = !ui.isBusy && email.contains("@") && password.length >= 8,
+          enabled = !ui.isBusy && serverUrl.isNotBlank() && email.contains("@") && password.length >= 8,
           onClick = { onRegister(serverUrl, deviceName, email, password) },
           modifier = Modifier.fillMaxWidth()
         )

@@ -299,6 +299,17 @@ fun MasterAddDeviceScreen(
           )
         }
       }
+      if (ui.isEmbeddedServerMode && !ui.lanRelayUrl.isNullOrBlank()) {
+        item {
+          OrbitGlassCard(contentPadding = PaddingValues(12.dp)) {
+            Text(
+              "عنوان الربط المباشر على شبكة Wi-Fi لـ ORBIT NODE:\n${ui.lanRelayUrl}",
+              style = MaterialTheme.typography.bodyMedium,
+              color = OrbitColors.CyanPulse
+            )
+          }
+        }
+      }
       item {
         val qrUri = ui.currentPairingQrUri
         val tok = ui.currentPairingToken

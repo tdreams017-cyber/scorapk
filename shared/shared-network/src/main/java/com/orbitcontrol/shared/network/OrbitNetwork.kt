@@ -16,6 +16,11 @@ import okhttp3.*
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.RequestBody.Companion.toRequestBody
 import java.io.IOException
+import java.net.ConnectException
+import java.net.Inet4Address
+import java.net.NetworkInterface
+import java.net.SocketTimeoutException
+import java.net.UnknownHostException
 import java.util.UUID
 import java.util.concurrent.TimeUnit
 import kotlin.math.min
@@ -24,6 +29,53 @@ val OrbitJson = Json {
   ignoreUnknownKeys = true
   encodeDefaults = true
   isLenient = true
+}
+
+object OrbitNetworkUtils {
+  const val LEGACY_EMULATOR_URL = "http://10.0.2.2:8443"
+  const val EMBEDDED_LOOPBACK_URL = "http://127.0.0.1:8443"
+
+  fun isEmulator(): Boolean {
+    val fp = android.os.Build.FINGERPRINT.orEmpty().lowercase()
+    val model = android.os.Build.MODEL.orEmpty().lowercase()
+    val brand = android.os.Build.BRAND.orEmpty().lowercase()
+    val device = android.os.Build.DEVICE.orEmpty().lowercase()
+    val product = android.os.Build.PRODUCT.orEmpty().lowercase()
+    val hardware = android.os.Build.HARDWARE.orEmpty().lowercase()
+    return fp.startsWith("generic") ||
+      fp.startsWith("unknown") ||
+      fp.contains("robolectric") ||
+      model.contains("google_sdk") ||
+      model.contains("emulator") ||
+      model.contains("android sdk built for") ||
+      hardware.contains("goldfish") ||
+      hardware.contains("ranchu") ||
+      (brand.startsWith("generic") && device.startsWith("generic")) ||
+      product.contains("sdk") ||
+      product.contains("emulator")
+  }
+
+  fun isEmbeddedOrLocalUrl(url: String): Boolean {
+    val clean = url.trim().trimEnd('/').lowercase()
+    return clean.isBlank() ||
+      clean.startsWith("http://127.0.0.1") ||
+      clean.startsWith("http://localhost") ||
+      clean.startsWith("local://") ||
+      (!isEmulator() && clean == LEGACY_EMULATOR_URL)
+  }
+
+  fun detectLanIpAddress(): String? = runCatching {
+    val interfaces = NetworkInterface.getNetworkInterfaces()?.toList().orEmpty()
+    val candidates = interfaces.asSequence()
+      .filter { runCatching { it.isUp && !it.isLoopback }.getOrDefault(false) }
+      .flatMap { it.inetAddresses.toList().asSequence() }
+      .filterIsInstance<Inet4Address>()
+      .filter { !it.isLoopbackAddress && !it.isLinkLocalAddress }
+      .mapNotNull { it.hostAddress }
+      .toList()
+    candidates.firstOrNull { it.startsWith("192.168.") || it.startsWith("10.") || it.startsWith("172.") }
+      ?: candidates.firstOrNull()
+  }.getOrNull()
 }
 
 @kotlinx.serialization.Serializable
@@ -74,7 +126,7 @@ class OrbitApiClient(
   initialBaseUrl: String = DEFAULT_SERVER_URL
 ) {
   companion object {
-    const val DEFAULT_SERVER_URL = "http://10.0.2.2:8443"
+    const val DEFAULT_SERVER_URL = OrbitNetworkUtils.EMBEDDED_LOOPBACK_URL
     private val JSON_MEDIA = "application/json; charset=utf-8".toMediaType()
   }
 
@@ -196,18 +248,38 @@ class OrbitApiClient(
   }
 
   private inline fun <reified T> executeAndDecode(request: Request): T {
-    client.newCall(request).execute().use { resp ->
-      val bodyText = resp.body?.string().orEmpty()
-      if (!resp.isSuccessful) {
-        val parsedMsg = runCatching { OrbitJson.decodeFromString<ApiErrorResponse>(bodyText).error }.getOrNull()
-        throw IOException(parsedMsg ?: "HTTP ${resp.code}: $bodyText")
+    try {
+      client.newCall(request).execute().use { resp ->
+        val bodyText = resp.body?.string().orEmpty()
+        if (!resp.isSuccessful) {
+          val parsedMsg = runCatching { OrbitJson.decodeFromString<ApiErrorResponse>(bodyText).error }.getOrNull()
+          throw IOException(translateServerError(parsedMsg ?: "خطأ من الخادم (${resp.code})"))
+        }
+        if (T::class == Unit::class) {
+          @Suppress("UNCHECKED_CAST")
+          return Unit as T
+        }
+        return OrbitJson.decodeFromString(bodyText)
       }
-      if (T::class == Unit::class) {
-        @Suppress("UNCHECKED_CAST")
-        return Unit as T
-      }
-      return OrbitJson.decodeFromString(bodyText)
+    } catch (e: IOException) {
+      throw IOException(formatNetworkError(e, baseUrl), e)
     }
+  }
+
+  private fun translateServerError(msg: String): String = when {
+    msg.contains("Email already registered", ignoreCase = true) -> "هذا البريد الإلكتروني مسجّل بالفعل — استخدم تسجيل الدخول"
+    msg.contains("Invalid credentials", ignoreCase = true) -> "البريد الإلكتروني أو كلمة المرور غير صحيحة"
+    msg.contains("Authentication required", ignoreCase = true) -> "انتهت الجلسة — يرجى تسجيل الدخول مجدداً"
+    msg.contains("Pairing token not found", ignoreCase = true) -> "رمز الاقتران غير موجود أو انتهت صلاحيته"
+    else -> msg
+  }
+
+  private fun formatNetworkError(e: IOException, targetUrl: String): String = when (e) {
+    is SocketTimeoutException -> "انتهت مهلة الاتصال بالخادم ($targetUrl). تأكد من تشغيل الخادم أو اختر «الخادم المدمج»."
+    is ConnectException -> "تعذّر الوصول إلى الخادم ($targetUrl). تأكد من عنوان الخادم أو استخدم «الخادم المدمج»."
+    is UnknownHostException -> "عنوان الخادم غير صالح أو لا يوجد اتصال بالشبكة ($targetUrl)."
+    else -> e.message?.takeIf { !it.startsWith("failed to connect", ignoreCase = true) }
+      ?: "تعذّر الاتصال بالخادم ($targetUrl). اختر «الخادم المدمج» للعمل فوراً أو تحقق من تشغيل الخادم الخارجي."
   }
 }
 
