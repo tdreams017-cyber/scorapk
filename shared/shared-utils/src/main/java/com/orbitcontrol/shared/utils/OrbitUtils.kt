@@ -36,14 +36,14 @@ object OrbitFormatUtils {
   }
 
   fun formatRelativeTime(epochMs: Long, nowMs: Long = System.currentTimeMillis()): String {
-    if (epochMs <= 0L) return "Never"
+    if (epochMs <= 0L) return "أبداً"
     val diff = (nowMs - epochMs).coerceAtLeast(0L) / 1000L
     return when {
-      diff < 10 -> "Just now"
-      diff < 60 -> "${diff}s ago"
-      diff < 3600 -> "${diff / 60}m ago"
-      diff < 86400 -> "${diff / 3600}h ago"
-      else -> "${diff / 86400}d ago"
+      diff < 10 -> "الآن"
+      diff < 60 -> "منذ ${diff} ث"
+      diff < 3600 -> "منذ ${diff / 60} د"
+      diff < 86400 -> "منذ ${diff / 3600} س"
+      else -> "منذ ${diff / 86400} ي"
     }
   }
 }
@@ -73,41 +73,41 @@ object OemCompatibilityProfile {
   fun adviceFor(vendor: OemVendor): OemCompatibilityAdvice = when (vendor) {
     OemVendor.SAMSUNG -> OemCompatibilityAdvice(
       vendor = vendor,
-      osSkinName = "Samsung One UI",
-      backgroundExecutionNotes = "Disable 'Put unused apps to sleep' and add ORBIT NODE to 'Never auto sleeping apps' in Device Care.",
-      batteryOptimizationGuidance = "Set Battery mode to Unrestricted in App Info -> Battery.",
+      osSkinName = "واجهة سامسونج One UI",
+      backgroundExecutionNotes = "عطّل 'وضع التطبيقات غير المستخدمة في السكون' وأضف ORBIT NODE إلى 'تطبيقات لا تدخل السكون أبداً' في العناية بالجهاز.",
+      batteryOptimizationGuidance = "اضبط وضع البطارية على 'غير مقيد' من معلومات التطبيق ← البطارية.",
       requiresExplicitAccessibilityReEnableHint = true,
       requiresAutostartWhitelist = false
     )
     OemVendor.XIAOMI, OemVendor.REDMI -> OemCompatibilityAdvice(
       vendor = vendor,
-      osSkinName = "Xiaomi HyperOS / MIUI",
-      backgroundExecutionNotes = "Enable Autostart, Lock ORBIT NODE in Recents, and allow 'Display pop-up windows while running in background'.",
-      batteryOptimizationGuidance = "Select 'No restrictions' under Battery saver in App Info.",
+      osSkinName = "واجهة شاومي HyperOS / MIUI",
+      backgroundExecutionNotes = "فعّل التشغيل التلقائي (Autostart)، وثبّت ORBIT NODE في التطبيقات الحديثة، واسمح بعرض النوافذ المنبثقة في الخلفية.",
+      batteryOptimizationGuidance = "اختر 'بدون قيود' ضمن موفر البطارية في معلومات التطبيق.",
       requiresExplicitAccessibilityReEnableHint = true,
       requiresAutostartWhitelist = true
     )
     OemVendor.GOOGLE_PIXEL -> OemCompatibilityAdvice(
       vendor = vendor,
-      osSkinName = "Pixel Stock Android",
-      backgroundExecutionNotes = "Standard Android 14/15 Foreground Service and MediaProjection per-session consent rules apply.",
-      batteryOptimizationGuidance = "Allow Unrestricted background usage for persistent remote standby.",
+      osSkinName = "أندرويد بيكسل الخام",
+      backgroundExecutionNotes = "تنطبق قواعد خدمة المقدمة القياسية وموافقة مشاركة الشاشة MediaProjection لكل جلسة في أندرويد 14/15.",
+      batteryOptimizationGuidance = "اسمح بالاستخدام غير المقيد في الخلفية لبقاء الاستعداد عن بُعد متصلاً.",
       requiresExplicitAccessibilityReEnableHint = false,
       requiresAutostartWhitelist = false
     )
     OemVendor.ONEPLUS -> OemCompatibilityAdvice(
       vendor = vendor,
-      osSkinName = "OxygenOS",
-      backgroundExecutionNotes = "Enable 'Allow background activity' and 'Allow auto launch' in Battery -> App battery management.",
-      batteryOptimizationGuidance = "Disable Sleep Standby Optimization if remote standby disconnects overnight.",
+      osSkinName = "واجهة OxygenOS",
+      backgroundExecutionNotes = "فعّل 'السماح بنشاط الخلفية' و'السماح بالتشغيل التلقائي' في البطارية ← إدارة بطارية التطبيقات.",
+      batteryOptimizationGuidance = "عطّل تحسين السكون الليلي إذا انقطع الاتصال أثناء التوقف.",
       requiresExplicitAccessibilityReEnableHint = true,
       requiresAutostartWhitelist = true
     )
     OemVendor.OTHER -> OemCompatibilityAdvice(
       vendor = vendor,
-      osSkinName = "Android AOSP / OEM",
-      backgroundExecutionNotes = "Keep Foreground Service notification visible and grant battery exemption only when remote standby is enabled.",
-      batteryOptimizationGuidance = "Exclude ORBIT NODE from aggressive Doze battery restrictions.",
+      osSkinName = "أندرويد AOSP / مخصص",
+      backgroundExecutionNotes = "أبقِ إشعار خدمة المقدمة ظاهراً وامنح استثناء البطارية عند تفعيل وضع الاستعداد عن بُعد.",
+      batteryOptimizationGuidance = "استثنِ ORBIT NODE من قيود توفير الطاقة الصارمة.",
       requiresExplicitAccessibilityReEnableHint = false,
       requiresAutostartWhitelist = false
     )

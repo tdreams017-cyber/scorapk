@@ -53,22 +53,22 @@ fun MasterRemoteControlScreen(
     ) {
       Row(verticalAlignment = Alignment.CenterVertically) {
         IconButton(onClick = onBack, modifier = Modifier.minimumInteractiveComponentSize()) {
-          Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back", tint = OrbitColors.TextPrimary)
+          Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "رجوع", tint = OrbitColors.TextPrimary)
         }
         Column {
-          Text("Remote Control", style = MaterialTheme.typography.headlineSmall, color = OrbitColors.TextPrimary)
-          Text(dev?.deviceName ?: "No device", style = MaterialTheme.typography.labelSmall, color = OrbitColors.CyanPulse)
+          Text("التحكم عن بُعد", style = MaterialTheme.typography.headlineSmall, color = OrbitColors.TextPrimary)
+          Text(dev?.deviceName ?: "لا يوجد جهاز", style = MaterialTheme.typography.labelSmall, color = OrbitColors.CyanPulse)
         }
       }
       if (ui.activeSession != null) {
         FilledTonalButton(onClick = { vm.stopActiveSession() }) {
-          Icon(Icons.Default.Stop, contentDescription = "Stop Session", tint = OrbitColors.CrimsonAlert)
+          Icon(Icons.Default.Stop, contentDescription = "إيقاف الجلسة", tint = OrbitColors.CrimsonAlert)
           Spacer(Modifier.width(4.dp))
-          Text("Stop")
+          Text("إيقاف")
         }
       } else {
         FilledTonalButton(onClick = { vm.startRemoteSession(SessionType.REMOTE_CONTROL) }) {
-          Text("Start Session")
+          Text("بدء الجلسة")
         }
       }
     }
@@ -85,7 +85,7 @@ fun MasterRemoteControlScreen(
 
       item {
         OrbitGradientButton(
-          text = "Open Live Screen Viewer",
+          text = "فتح عارض الشاشة المباشر",
           icon = Icons.Default.ScreenShare,
           onClick = onOpenScreenViewer,
           modifier = Modifier.fillMaxWidth()
@@ -94,7 +94,7 @@ fun MasterRemoteControlScreen(
 
       item {
         OrbitGlassCard(borderColor = OrbitColors.VioletBorder) {
-          Text("Interactive Touch & Swipe Trackpad", style = MaterialTheme.typography.titleMedium, color = OrbitColors.TextPrimary)
+          Text("لوحة اللمس والتمرير التفاعلية", style = MaterialTheme.typography.titleMedium, color = OrbitColors.TextPrimary)
           Spacer(Modifier.height(8.dp))
           var padSize by remember { mutableStateOf(IntSize(1, 1)) }
           var dragStart by remember { mutableStateOf<Pair<Float, Float>?>(null) }
@@ -149,47 +149,47 @@ fun MasterRemoteControlScreen(
             border = BorderStroke(1.dp, OrbitColors.ElectricBlue.copy(alpha = 0.5f))
           ) {
             Box(contentAlignment = Alignment.Center) {
-              Text("Tap, Long-Press, or Drag to Swipe on Node", style = MaterialTheme.typography.bodyMedium, color = OrbitColors.TextSecondary)
+              Text("انقر، اضغط مطولاً، أو اسحب للتمرير على الجهاز التابع", style = MaterialTheme.typography.bodyMedium, color = OrbitColors.TextSecondary)
             }
           }
           Spacer(Modifier.height(10.dp))
           Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-            OutlinedButton(onClick = { vm.sendCommand(RemoteCommandType.SCROLL, mapOf("direction" to "UP")) }, modifier = Modifier.weight(1f)) { Text("Scroll Up") }
-            OutlinedButton(onClick = { vm.sendCommand(RemoteCommandType.SCROLL, mapOf("direction" to "DOWN")) }, modifier = Modifier.weight(1f)) { Text("Scroll Dn") }
+            OutlinedButton(onClick = { vm.sendCommand(RemoteCommandType.SCROLL, mapOf("direction" to "UP")) }, modifier = Modifier.weight(1f)) { Text("تمرير لأعلى") }
+            OutlinedButton(onClick = { vm.sendCommand(RemoteCommandType.SCROLL, mapOf("direction" to "DOWN")) }, modifier = Modifier.weight(1f)) { Text("تمرير لأسفل") }
           }
         }
       }
 
       item {
         OrbitGlassCard {
-          Text("System Navigation", style = MaterialTheme.typography.titleMedium, color = OrbitColors.TextPrimary)
+          Text("تنقل النظام", style = MaterialTheme.typography.titleMedium, color = OrbitColors.TextPrimary)
           Spacer(Modifier.height(8.dp))
           Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-            OutlinedButton(onClick = { vm.sendCommand(RemoteCommandType.BACK) }, modifier = Modifier.weight(1f).heightIn(min = 48.dp)) { Text("Back") }
-            OutlinedButton(onClick = { vm.sendCommand(RemoteCommandType.HOME) }, modifier = Modifier.weight(1f).heightIn(min = 48.dp)) { Text("Home") }
-            OutlinedButton(onClick = { vm.sendCommand(RemoteCommandType.RECENTS) }, modifier = Modifier.weight(1f).heightIn(min = 48.dp)) { Text("Recents") }
+            OutlinedButton(onClick = { vm.sendCommand(RemoteCommandType.BACK) }, modifier = Modifier.weight(1f).heightIn(min = 48.dp)) { Text("رجوع") }
+            OutlinedButton(onClick = { vm.sendCommand(RemoteCommandType.HOME) }, modifier = Modifier.weight(1f).heightIn(min = 48.dp)) { Text("الرئيسية") }
+            OutlinedButton(onClick = { vm.sendCommand(RemoteCommandType.RECENTS) }, modifier = Modifier.weight(1f).heightIn(min = 48.dp)) { Text("الأخيرة") }
           }
           Spacer(Modifier.height(8.dp))
           Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-            OutlinedButton(onClick = { vm.sendCommand(RemoteCommandType.OPEN_NOTIFICATIONS) }, modifier = Modifier.weight(1f).heightIn(min = 48.dp)) { Text("Notifications") }
-            OutlinedButton(onClick = { vm.sendCommand(RemoteCommandType.OPEN_SYSTEM_SETTINGS) }, modifier = Modifier.weight(1f).heightIn(min = 48.dp)) { Text("Settings") }
+            OutlinedButton(onClick = { vm.sendCommand(RemoteCommandType.OPEN_NOTIFICATIONS) }, modifier = Modifier.weight(1f).heightIn(min = 48.dp)) { Text("الإشعارات") }
+            OutlinedButton(onClick = { vm.sendCommand(RemoteCommandType.OPEN_SYSTEM_SETTINGS) }, modifier = Modifier.weight(1f).heightIn(min = 48.dp)) { Text("الإعدادات") }
           }
         }
       }
 
       item {
         OrbitGlassCard {
-          Text("Remote Text Injection", style = MaterialTheme.typography.titleMedium, color = OrbitColors.TextPrimary)
+          Text("إدخال نص عن بُعد", style = MaterialTheme.typography.titleMedium, color = OrbitColors.TextPrimary)
           Spacer(Modifier.height(8.dp))
           Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
             OutlinedTextField(
               value = remoteText,
               onValueChange = { remoteText = it },
-              label = { Text("Text for focused field") },
+              label = { Text("نص للحقل المحدد") },
               modifier = Modifier.weight(1f)
             )
             OrbitGradientButton(
-              text = "Send",
+              text = "إرسال",
               enabled = remoteText.isNotBlank(),
               onClick = { vm.sendCommand(RemoteCommandType.INPUT_TEXT, mapOf("text" to remoteText)) },
               modifier = Modifier.width(96.dp)
@@ -200,7 +200,7 @@ fun MasterRemoteControlScreen(
 
       item {
         OrbitGlassCard {
-          Text("Volume (${volume.toInt()}%) & Brightness (${brightness.toInt()}%)", style = MaterialTheme.typography.titleMedium, color = OrbitColors.TextPrimary)
+          Text("مستوى الصوت (${volume.toInt()}%) والسطوع (${brightness.toInt()}%)", style = MaterialTheme.typography.titleMedium, color = OrbitColors.TextPrimary)
           Slider(
             value = volume,
             onValueChange = { volume = it },
@@ -218,18 +218,18 @@ fun MasterRemoteControlScreen(
 
       item {
         OrbitGlassCard {
-          Text("Announced Camera & Audio Sharing", style = MaterialTheme.typography.titleMedium, color = OrbitColors.TextPrimary)
-          Text("Triggers visible foreground notification & indicator on ORBIT NODE.", style = MaterialTheme.typography.bodyMedium, color = OrbitColors.TextSecondary)
+          Text("مشاركة الكاميرا والصوت المُعلنة", style = MaterialTheme.typography.titleMedium, color = OrbitColors.TextPrimary)
+          Text("تُظهر إشعار خدمة أمامية ومؤشراً واضحاً على جهاز ORBIT NODE.", style = MaterialTheme.typography.bodyMedium, color = OrbitColors.TextSecondary)
           Spacer(Modifier.height(8.dp))
           Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             OutlinedButton(onClick = { vm.toggleCamera("FRONT") }, modifier = Modifier.weight(1f).heightIn(min = 48.dp)) {
-              Text(if (ui.cameraActive && ui.cameraLens == "FRONT") "Stop Front" else "Front Cam")
+              Text(if (ui.cameraActive && ui.cameraLens == "FRONT") "إيقاف الأمامية" else "كاميرا أمامية")
             }
             OutlinedButton(onClick = { vm.toggleCamera("BACK") }, modifier = Modifier.weight(1f).heightIn(min = 48.dp)) {
-              Text(if (ui.cameraActive && ui.cameraLens == "BACK") "Stop Rear" else "Rear Cam")
+              Text(if (ui.cameraActive && ui.cameraLens == "BACK") "إيقاف الخلفية" else "كاميرا خلفية")
             }
             OutlinedButton(onClick = { vm.toggleMic() }, modifier = Modifier.weight(1f).heightIn(min = 48.dp)) {
-              Text(if (ui.micActive) "Mute Mic" else "Mic Share")
+              Text(if (ui.micActive) "كتم المايك" else "بث المايك")
             }
           }
         }
@@ -255,19 +255,19 @@ fun MasterScreenViewerScreen(
       ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
           IconButton(onClick = onBack, modifier = Modifier.minimumInteractiveComponentSize()) {
-            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back", tint = OrbitColors.TextPrimary)
+            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "رجوع", tint = OrbitColors.TextPrimary)
           }
           Column {
-            Text("Screen Viewer", style = MaterialTheme.typography.titleLarge, color = OrbitColors.TextPrimary)
-            Text("Frame #${ui.frameSequence} • ${ui.streamQuality.label}", style = MaterialTheme.typography.labelSmall, color = OrbitColors.CyanPulse)
+            Text("عارض الشاشة", style = MaterialTheme.typography.titleLarge, color = OrbitColors.TextPrimary)
+            Text("إطار #${ui.frameSequence} • ${ui.streamQuality.label}", style = MaterialTheme.typography.labelSmall, color = OrbitColors.CyanPulse)
           }
         }
         Row {
           IconButton(onClick = { vm.rotateViewer() }) {
-            Icon(Icons.Default.RotateRight, contentDescription = "Rotate", tint = OrbitColors.TextPrimary)
+            Icon(Icons.Default.RotateRight, contentDescription = "تدوير", tint = OrbitColors.TextPrimary)
           }
           IconButton(onClick = { vm.toggleFullscreen() }) {
-            Icon(Icons.Default.Fullscreen, contentDescription = "Fullscreen", tint = OrbitColors.TextPrimary)
+            Icon(Icons.Default.Fullscreen, contentDescription = "ملء الشاشة", tint = OrbitColors.TextPrimary)
           }
         }
       }
@@ -301,7 +301,7 @@ fun MasterScreenViewerScreen(
       if (frame != null) {
         Image(
           bitmap = frame,
-          contentDescription = "Live Remote Node Screen",
+          contentDescription = "شاشة الجهاز التابع المباشرة",
           contentScale = ContentScale.Fit,
           modifier = Modifier
             .fillMaxSize()
@@ -310,9 +310,9 @@ fun MasterScreenViewerScreen(
       } else {
         OrbitEmptyState(
           icon = Icons.Default.CastConnected,
-          title = "Waiting for Live Node Stream",
-          subtitle = "Start a Screen Share session and accept MediaProjection on ORBIT NODE to receive live WebSocket/WebRTC frames here.",
-          actionLabel = "Request Screen Share Session",
+          title = "بانتظار البث المباشر للشاشة",
+          subtitle = "ابدأ جلسة مشاركة الشاشة ووافق على نافذة MediaProjection في ORBIT NODE لاستقبال البث الحي هنا.",
+          actionLabel = "طلب جلسة مشاركة الشاشة",
           onAction = { vm.startRemoteSession(SessionType.SCREEN_SHARE) },
           modifier = Modifier.padding(20.dp)
         )
@@ -323,7 +323,7 @@ fun MasterScreenViewerScreen(
           onClick = { vm.toggleFullscreen() },
           modifier = Modifier.align(Alignment.TopEnd).padding(16.dp)
         ) {
-          Icon(Icons.Default.FullscreenExit, contentDescription = "Exit Fullscreen", tint = Color.White)
+          Icon(Icons.Default.FullscreenExit, contentDescription = "خروج من ملء الشاشة", tint = Color.White)
         }
       }
     }
@@ -342,17 +342,17 @@ fun MasterScreenViewerScreen(
         }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
           OutlinedButton(onClick = { vm.toggleStreamPause() }, modifier = Modifier.weight(1f).heightIn(min = 48.dp)) {
-            Text(if (ui.isStreamPaused) "Resume" else "Pause")
+            Text(if (ui.isStreamPaused) "استئناف" else "إيقاف مؤقت")
           }
           OutlinedButton(onClick = { vm.sendCommand(RemoteCommandType.BACK) }, modifier = Modifier.weight(1f).heightIn(min = 48.dp)) {
-            Text("Back")
+            Text("رجوع")
           }
           Button(
             onClick = { vm.stopActiveSession() },
             colors = ButtonDefaults.buttonColors(containerColor = OrbitColors.CrimsonAlert),
             modifier = Modifier.weight(1f).heightIn(min = 48.dp)
           ) {
-            Text("Stop")
+            Text("إنهاء")
           }
         }
       }

@@ -34,75 +34,75 @@ class PermissionManagementEngine(private val context: Context) {
     list += PermissionStatusRecord(
       key = PermissionKey.INTERNET,
       category = PermissionCategory.NORMAL,
-      title = "Internet & Encrypted Relay",
-      reason = "Connects ORBIT NODE to the unified ORBIT CONTROL backend via TLS & WebSocket.",
+      title = "الإنترنت والاتصال المشفر",
+      reason = "يربط ORBIT NODE بالخادم الموحد ORBIT CONTROL عبر TLS و WebSocket.",
       isGranted = isPermGranted(Manifest.permission.INTERNET),
       isSupportedOnDevice = true,
-      grantMethod = "Automatically granted at install.",
-      revokeMethod = "Disable network access in Android System App Info.",
-      dependentFeatures = listOf("Realtime Gateway", "WebRTC Signaling", "File Transfer")
+      grantMethod = "ممنوحة تلقائياً عند التثبيت.",
+      revokeMethod = "عطّل وصول الشبكة من معلومات التطبيق في النظام.",
+      dependentFeatures = listOf("البوابة الفورية", "إشارات WebRTC", "نقل الملفات")
     )
 
     list += PermissionStatusRecord(
       key = PermissionKey.POST_NOTIFICATIONS,
       category = PermissionCategory.NORMAL,
-      title = "Session Notifications",
-      reason = "Displays persistent visibility indicators whenever remote viewing or control is active.",
+      title = "إشعارات الجلسة",
+      reason = "تعرض مؤشرات مرئية دائمة أثناء نشاط المشاهدة أو التحكم عن بُعد.",
       isGranted = if (sdk >= 33) isPermGranted(Manifest.permission.POST_NOTIFICATIONS)
       else NotificationManagerCompat.from(context).areNotificationsEnabled(),
       isSupportedOnDevice = true,
-      grantMethod = if (sdk >= 33) "Runtime prompt inside ORBIT NODE." else "Enabled via App Info -> Notifications.",
-      revokeMethod = "System Settings -> Apps -> ORBIT NODE -> Notifications.",
-      dependentFeatures = listOf("Active Session Banner", "Pairing Alerts"),
+      grantMethod = if (sdk >= 33) "طلب صلاحية داخل ORBIT NODE." else "مفعّلة من معلومات التطبيق ← الإشعارات.",
+      revokeMethod = "إعدادات النظام ← التطبيقات ← ORBIT NODE ← الإشعارات.",
+      dependentFeatures = listOf("شريط الجلسة النشطة", "تنبيهات الاقتران"),
       minAndroidApi = 33
     )
 
     list += PermissionStatusRecord(
       key = PermissionKey.CAMERA,
       category = PermissionCategory.NORMAL,
-      title = "Camera Sharing & QR Scanner",
-      reason = "Scans Master pairing QR codes and streams front/rear camera only during explicit sessions.",
+      title = "مشاركة الكاميرا وماسح QR",
+      reason = "تمسح رموز QR من الجهاز الرئيسي وتبث الكاميرا الأمامية أو الخلفية فقط أثناء جلسة صريحة.",
       isGranted = isPermGranted(Manifest.permission.CAMERA),
       isSupportedOnDevice = pm.hasSystemFeature(PackageManager.FEATURE_CAMERA_ANY),
-      grantMethod = "Runtime prompt when scanning QR or starting camera share.",
-      revokeMethod = "System Settings -> Apps -> ORBIT NODE -> Permissions -> Camera.",
-      dependentFeatures = listOf("QR Code Pairing", "Front/Rear Camera Share")
+      grantMethod = "طلب صلاحية عند مسح QR أو بدء بث الكاميرا.",
+      revokeMethod = "إعدادات النظام ← التطبيقات ← ORBIT NODE ← الأذونات ← الكاميرا.",
+      dependentFeatures = listOf("الاقتران عبر QR", "بث الكاميرا الأمامية/الخلفية")
     )
 
     list += PermissionStatusRecord(
       key = PermissionKey.RECORD_AUDIO,
       category = PermissionCategory.NORMAL,
-      title = "Microphone Audio Sharing",
-      reason = "Streams audio only when owner explicitly initiates an announced audio/camera session.",
+      title = "مشاركة صوت المايكروفون",
+      reason = "تبث الصوت فقط عند بدء جلسة صوت/كاميرا معلنة من المالك.",
       isGranted = isPermGranted(Manifest.permission.RECORD_AUDIO),
       isSupportedOnDevice = pm.hasSystemFeature(PackageManager.FEATURE_MICROPHONE),
-      grantMethod = "Runtime prompt when enabling microphone share.",
-      revokeMethod = "System Settings -> Apps -> ORBIT NODE -> Permissions -> Microphone.",
-      dependentFeatures = listOf("Microphone Stream", "Voice Session")
+      grantMethod = "طلب صلاحية عند تفعيل مشاركة المايكروفون.",
+      revokeMethod = "إعدادات النظام ← التطبيقات ← ORBIT NODE ← الأذونات ← المايكروفون.",
+      dependentFeatures = listOf("بث المايكروفون", "الجلسة الصوتية")
     )
 
     list += PermissionStatusRecord(
       key = PermissionKey.ACCESS_COARSE_LOCATION,
       category = PermissionCategory.NORMAL,
-      title = "Coarse Location Telemetry",
-      reason = "Reports approximate device location status when requested for lost-device diagnostics.",
+      title = "حالة الموقع التقريبي",
+      reason = "ترسل حالة الموقع التقريبي عند الطلب لتشخيص الجهاز المفقود.",
       isGranted = isPermGranted(Manifest.permission.ACCESS_COARSE_LOCATION),
       isSupportedOnDevice = pm.hasSystemFeature(PackageManager.FEATURE_LOCATION),
-      grantMethod = "Runtime prompt inside Permission Setup.",
-      revokeMethod = "System Settings -> Apps -> ORBIT NODE -> Permissions -> Location.",
-      dependentFeatures = listOf("Location Telemetry")
+      grantMethod = "طلب صلاحية داخل شاشة إعداد الصلاحيات.",
+      revokeMethod = "إعدادات النظام ← التطبيقات ← ORBIT NODE ← الأذونات ← الموقع.",
+      dependentFeatures = listOf("قياسات الموقع")
     )
 
     list += PermissionStatusRecord(
       key = PermissionKey.BLUETOOTH_CONNECT,
       category = PermissionCategory.NORMAL,
-      title = "Bluetooth Status Inspection",
-      reason = "Reads Bluetooth adapter status on Android 12+ for device telemetry.",
+      title = "فحص حالة البلوتوث",
+      reason = "تقرأ حالة محوّل البلوتوث في أندرويد 12+ لعرض قياسات الجهاز.",
       isGranted = if (sdk >= 31) isPermGranted(Manifest.permission.BLUETOOTH_CONNECT) else true,
       isSupportedOnDevice = pm.hasSystemFeature(PackageManager.FEATURE_BLUETOOTH),
-      grantMethod = "Runtime prompt on Android 12+.",
-      revokeMethod = "System Settings -> Apps -> ORBIT NODE -> Permissions -> Nearby devices.",
-      dependentFeatures = listOf("Bluetooth Telemetry"),
+      grantMethod = "طلب صلاحية على أندرويد 12+.",
+      revokeMethod = "إعدادات النظام ← التطبيقات ← ORBIT NODE ← الأجهزة القريبة.",
+      dependentFeatures = listOf("قياسات البلوتوث"),
       minAndroidApi = 31
     )
 
@@ -110,109 +110,109 @@ class PermissionManagementEngine(private val context: Context) {
     list += PermissionStatusRecord(
       key = PermissionKey.ACCESSIBILITY_SERVICE,
       category = PermissionCategory.SPECIAL,
-      title = "Accessibility Assist Service",
-      reason = "Performs owner-authorized remote taps, swipes, scrolls, text input, and Home/Back navigation.",
+      title = "خدمة إمكانية الوصول المساعدة",
+      reason = "تنفذ النقرات والسحب والتمرير وإدخال النصوص وأزرار الرئيسية/الرجوع المصرح بها عن بُعد.",
       isGranted = OrbitAccessibilityService.isRunning(context),
       isSupportedOnDevice = true,
-      grantMethod = "System Settings -> Accessibility -> ORBIT NODE Assist -> Enable.",
-      revokeMethod = "Disable ORBIT NODE Assist in Accessibility settings.",
-      dependentFeatures = listOf("Remote Touch", "Swipe/Scroll", "Text Input", "Back/Home/Recents")
+      grantMethod = "إعدادات النظام ← إمكانية الوصول ← ORBIT NODE Assist ← تفعيل.",
+      revokeMethod = "عطّل ORBIT NODE Assist من إعدادات إمكانية الوصول.",
+      dependentFeatures = listOf("اللمس عن بُعد", "السحب/التمرير", "إدخال النص", "رجوع/الرئيسية/الأخيرة")
     )
 
     list += PermissionStatusRecord(
       key = PermissionKey.MEDIA_PROJECTION,
       category = PermissionCategory.SPECIAL,
-      title = "MediaProjection Screen Capture",
-      reason = "Captures live screen pixels after explicit OS consent dialog per Android 14+ rules.",
+      title = "التقاط الشاشة (MediaProjection)",
+      reason = "تلتقط محتوى الشاشة مباشرة بعد موافقة النظام الصريحة وفق قواعد أندرويد 14+.",
       isGranted = com.orbitcontrol.node.services.OrbitScreenShareService.isProjectionActive(),
       isSupportedOnDevice = true,
-      grantMethod = "Interactive system consent dialog triggered at Screen Share start.",
-      revokeMethod = "Tap STOP in notification shade or Active Session screen.",
-      dependentFeatures = listOf("Live Screen Viewing", "WebRTC Video Track")
+      grantMethod = "نافذة موافقة النظام التفاعلية عند بدء مشاركة الشاشة.",
+      revokeMethod = "اضغط إيقاف في الإشعار أو شاشة الجلسة النشطة.",
+      dependentFeatures = listOf("عرض الشاشة المباشر", "بث فيديو WebRTC")
     )
 
     list += PermissionStatusRecord(
       key = PermissionKey.NOTIFICATION_LISTENER,
       category = PermissionCategory.SPECIAL,
-      title = "Notification Listener",
-      reason = "Mirrors non-sensitive alert summaries to ORBIT MASTER when consented.",
+      title = "قارئ الإشعارات",
+      reason = "يعكس ملخصات التنبيهات غير الحساسة إلى ORBIT MASTER عند الموافقة.",
       isGranted = NotificationManagerCompat.getEnabledListenerPackages(context).contains(context.packageName),
       isSupportedOnDevice = true,
-      grantMethod = "System Settings -> Notification Access -> Enable ORBIT NODE.",
-      revokeMethod = "Disable ORBIT NODE in Notification Access settings.",
-      dependentFeatures = listOf("Remote Notification Mirror")
+      grantMethod = "إعدادات النظام ← الوصول للإشعارات ← تفعيل ORBIT NODE.",
+      revokeMethod = "عطّل ORBIT NODE من إعدادات الوصول للإشعارات.",
+      dependentFeatures = listOf("عكس الإشعارات عن بُعد")
     )
 
     list += PermissionStatusRecord(
       key = PermissionKey.USAGE_ACCESS,
       category = PermissionCategory.SPECIAL,
-      title = "App Usage Stats Access",
-      reason = "Reads foreground app state and usage metrics for diagnostics.",
+      title = "الوصول لإحصاءات الاستخدام",
+      reason = "يقرأ حالة التطبيق النشط ومؤشرات الاستخدام لأغراض التشخيص.",
       isGranted = hasUsageStatsPermission(),
       isSupportedOnDevice = true,
-      grantMethod = "System Settings -> Usage Access -> Permit ORBIT NODE.",
-      revokeMethod = "Revoke Usage Access in System Settings.",
-      dependentFeatures = listOf("App Diagnostics", "Foreground App Indicator")
+      grantMethod = "إعدادات النظام ← الوصول للاستخدام ← السماح لـ ORBIT NODE.",
+      revokeMethod = "اسحب إذن الوصول للاستخدام من إعدادات النظام.",
+      dependentFeatures = listOf("تشخيص التطبيقات", "مؤشر التطبيق المفتوح")
     )
 
     list += PermissionStatusRecord(
       key = PermissionKey.MODIFY_SYSTEM_SETTINGS,
       category = PermissionCategory.SPECIAL,
-      title = "Modify System Settings (Brightness)",
-      reason = "Adjusts screen brightness remotely within Android's allowed bounds.",
+      title = "تعديل إعدادات النظام (السطوع)",
+      reason = "يضبط سطوع الشاشة عن بُعد ضمن الحدود المسموح بها في أندرويد.",
       isGranted = Settings.System.canWrite(context),
       isSupportedOnDevice = true,
-      grantMethod = "System Settings -> Modify system settings -> Allow ORBIT NODE.",
-      revokeMethod = "Toggle off Modify system settings for ORBIT NODE.",
-      dependentFeatures = listOf("Remote Brightness Control")
+      grantMethod = "إعدادات النظام ← تعديل إعدادات النظام ← السماح لـ ORBIT NODE.",
+      revokeMethod = "أوقف خيار تعديل إعدادات النظام لـ ORBIT NODE.",
+      dependentFeatures = listOf("التحكم بالسطوع عن بُعد")
     )
 
     list += PermissionStatusRecord(
       key = PermissionKey.DISPLAY_OVER_OTHER_APPS,
       category = PermissionCategory.SPECIAL,
-      title = "Display Over Other Apps",
-      reason = "Shows the transparent active-session border badge so the device owner always sees control status.",
+      title = "الظهور فوق التطبيقات الأخرى",
+      reason = "يعرض شارة شفافة تؤكد نشاط الجلسة لضمان علم مالك الجهاز دائماً.",
       isGranted = Settings.canDrawOverlays(context),
       isSupportedOnDevice = true,
-      grantMethod = "System Settings -> Display over other apps -> Allow ORBIT NODE.",
-      revokeMethod = "Disable Display over other apps in App Info.",
-      dependentFeatures = listOf("Floating Session Indicator")
+      grantMethod = "إعدادات النظام ← الظهور فوق التطبيقات الأخرى ← السماح لـ ORBIT NODE.",
+      revokeMethod = "عطّل الظهور فوق التطبيقات الأخرى من معلومات التطبيق.",
+      dependentFeatures = listOf("مؤشر الجلسة العائم")
     )
 
     list += PermissionStatusRecord(
       key = PermissionKey.IGNORE_BATTERY_OPTIMIZATION,
       category = PermissionCategory.SPECIAL,
-      title = "Unrestricted Background Standby",
-      reason = "Prevents aggressive OEM Doze kills (Samsung OneUI / Xiaomi MIUI) while standby is active.",
+      title = "العمل بالخلفية بدون قيود البطارية",
+      reason = "يمنع إيقاف النظام للاتصال في الخلفية على واجهات سامسونج OneUI وشاومي MIUI.",
       isGranted = isIgnoringBatteryOptimizations(),
       isSupportedOnDevice = true,
-      grantMethod = "System Battery Optimization prompt -> Allow Unrestricted.",
-      revokeMethod = "System Settings -> Apps -> ORBIT NODE -> Battery -> Optimized.",
-      dependentFeatures = listOf("Persistent Standby", "Reliable Reconnect")
+      grantMethod = "نافذة استثناء البطارية ← السماح بدون قيود.",
+      revokeMethod = "إعدادات النظام ← التطبيقات ← ORBIT NODE ← البطارية ← محسّن.",
+      dependentFeatures = listOf("الاستعداد المستمر", "إعادة الاتصال الموثوقة")
     )
 
     list += PermissionStatusRecord(
       key = PermissionKey.STORAGE_SAF,
       category = PermissionCategory.SPECIAL,
-      title = "Storage Access Framework (SAF) Folder",
-      reason = "Browses and transfers files strictly inside the user-selected shared directory.",
+      title = "مجلد إطار الوصول للتخزين (SAF)",
+      reason = "يتصفح وينقل الملفات حصرياً داخل المجلد المشترك الذي يختاره المستخدم.",
       isGranted = context.contentResolver.persistedUriPermissions.isNotEmpty(),
       isSupportedOnDevice = true,
-      grantMethod = "Pick a folder via Storage Access Framework inside ORBIT NODE Settings.",
-      revokeMethod = "Clear persisted SAF folder grant in ORBIT NODE Settings.",
-      dependentFeatures = listOf("Remote File Browser", "Resumable File Transfer")
+      grantMethod = "اختر مجلداً عبر SAF من داخل إعدادات ORBIT NODE.",
+      revokeMethod = "ألغِ تفويض مجلد SAF من إعدادات ORBIT NODE.",
+      dependentFeatures = listOf("متصفح الملفات عن بُعد", "نقل الملفات القابل للاستئناف")
     )
 
     list += PermissionStatusRecord(
       key = PermissionKey.ALL_FILES_ACCESS,
       category = PermissionCategory.SPECIAL,
-      title = "All Files Access (Optional Qualified)",
-      reason = "Optional Android 11+ general storage access only if user explicitly opts in via system settings.",
+      title = "الوصول لجميع الملفات (اختياري)",
+      reason = "وصول اختياري للتخزين العام في أندرويد 11+ فقط إذا فعّله المستخدم يدوياً.",
       isGranted = if (sdk >= Build.VERSION_CODES.R) runCatching { Environment.isExternalStorageManager() }.getOrDefault(false) else true,
       isSupportedOnDevice = sdk >= Build.VERSION_CODES.R,
-      grantMethod = "System Settings -> All files access -> Allow ORBIT NODE.",
-      revokeMethod = "Revoke All files access in System Settings.",
-      dependentFeatures = listOf("Full Shared Storage Browse"),
+      grantMethod = "إعدادات النظام ← الوصول لجميع الملفات ← السماح لـ ORBIT NODE.",
+      revokeMethod = "اسحب إذن الوصول لجميع الملفات من إعدادات النظام.",
+      dependentFeatures = listOf("تصفح التخزين المشترك الكامل"),
       minAndroidApi = Build.VERSION_CODES.R
     )
 
@@ -223,25 +223,25 @@ class PermissionManagementEngine(private val context: Context) {
     list += PermissionStatusRecord(
       key = PermissionKey.DEVICE_ADMIN,
       category = PermissionCategory.ENTERPRISE,
-      title = "Device Administrator",
-      reason = "Enables remote lock, password policy minimum length, and camera restriction after user activation.",
+      title = "مسؤول الجهاز (Device Admin)",
+      reason = "يتيح القفل عن بُعد، الحد الأدنى لكلمة المرور، وتعطيل الكاميرا بعد موافقة المستخدم.",
       isGranted = isAdmin,
       isSupportedOnDevice = true,
-      grantMethod = "System Device Admin activation screen.",
-      revokeMethod = "System Settings -> Security -> Device admin apps -> Deactivate ORBIT NODE.",
-      dependentFeatures = listOf("Remote Device Lock", "Password Policy", "Camera Restriction")
+      grantMethod = "شاشة تفعيل مسؤول الجهاز في النظام.",
+      revokeMethod = "إعدادات النظام ← الأمان ← تطبيقات مسؤول الجهاز ← إلغاء تفعيل ORBIT NODE.",
+      dependentFeatures = listOf("قفل الجهاز عن بُعد", "سياسة كلمة المرور", "تقييد الكاميرا")
     )
 
     list += PermissionStatusRecord(
       key = PermissionKey.DEVICE_OWNER,
       category = PermissionCategory.ENTERPRISE,
-      title = "Android Enterprise Device Owner (DPC)",
-      reason = "Provides full managed Kiosk mode, managed app hide/block, update policy, and enterprise wipe.",
+      title = "مالك الجهاز المؤسسي (Device Owner DPC)",
+      reason = "يوفر وضع الكشك LockTask وإدارة التطبيقات وسياسة التحديثات والمسح المؤسسي.",
       isGranted = isOwner,
       isSupportedOnDevice = true,
-      grantMethod = "Provision via QR enrollment on factory-reset device or ADB: dpm set-device-owner com.orbitcontrol.node/.services.OrbitDeviceAdminReceiver",
-      revokeMethod = "Clear Device Owner via enterprise DPC release or factory reset.",
-      dependentFeatures = listOf("Kiosk LockTask", "Managed App Policies", "System Update Policy", "Enterprise Wipe")
+      grantMethod = "التهيئة عبر QR على جهاز مُعاد ضبطه أو عبر ADB: dpm set-device-owner com.orbitcontrol.node/.services.OrbitDeviceAdminReceiver",
+      revokeMethod = "إلغاء مالك الجهاز عبر وحدة DPC أو إعادة ضبط المصنع.",
+      dependentFeatures = listOf("وضع الكشك LockTask", "سياسات التطبيقات المُدارة", "سياسة التحديث", "المسح المؤسسي")
     )
 
     return list
@@ -263,7 +263,7 @@ class PermissionManagementEngine(private val context: Context) {
       }
       PermissionKey.DEVICE_ADMIN -> Intent(DevicePolicyManager.ACTION_ADD_DEVICE_ADMIN).apply {
         putExtra(DevicePolicyManager.EXTRA_DEVICE_ADMIN, ComponentName(context, OrbitDeviceAdminReceiver::class.java))
-        putExtra(DevicePolicyManager.EXTRA_ADD_EXPLANATION, "Authorize ORBIT NODE to enforce owner-approved security policies.")
+        putExtra(DevicePolicyManager.EXTRA_ADD_EXPLANATION, "تفويض ORBIT NODE لتطبيق سياسات الأمان المعتمدة من المالك.")
       }
       else -> Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, pkgUri)
     }.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)

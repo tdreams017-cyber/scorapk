@@ -118,7 +118,7 @@ object OrbitNodeRuntime {
     _micActive.value = false
     context.startService(Intent(context, OrbitScreenShareService::class.java).setAction(OrbitScreenShareService.ACTION_STOP))
     context.stopService(Intent(context, OrbitCameraAudioService::class.java))
-    appendActivity("Emergency Kill Switch activated by device owner")
+    appendActivity("تم تفعيل مفتاح الإيقاف الطارئ بواسطة مالك الجهاز")
   }
 }
 
@@ -132,12 +132,12 @@ class OrbitConnectionService : Service() {
   override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
     if (intent?.action == ACTION_KILL_SWITCH) {
       OrbitNodeRuntime.emergencyKillAll(this)
-      updateNotification("Standby active — all remote sessions stopped")
+      updateNotification("في وضع الاستعداد — تم إيقاف جميع الجلسات")
       return START_STICKY
     }
 
     ensureChannel()
-    val notif = buildNotification("Connected to ORBIT CONTROL standby")
+    val notif = buildNotification("متصل بوضع الاستعداد ORBIT CONTROL")
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
       startForeground(NOTIF_ID, notif, ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC)
     } else {
@@ -185,11 +185,11 @@ class OrbitConnectionService : Service() {
         runCatching { OrbitJson.decodeFromString<DeviceSession>(env.payloadJson) }.onSuccess { sess ->
           if (sess.state == SessionState.ENDED || sess.state == SessionState.REVOKED) {
             OrbitNodeRuntime.emergencyKillAll(this)
-            updateNotification("Standby — session ended")
+            updateNotification("وضع الاستعداد — انتهت الجلسة")
           } else {
             OrbitNodeRuntime.setSession(sess)
-            OrbitNodeRuntime.appendActivity("Session ${sess.type.name} active with Master")
-            updateNotification("ACTIVE SESSION: ${sess.type.name} — Tap Stop to end")
+            OrbitNodeRuntime.appendActivity("الجلسة ${sess.type.name} نشطة مع الجهاز الرئيسي")
+            updateNotification("جلسة نشطة: ${sess.type.name} — اضغط إيقاف للإنهاء")
           }
         }
       }
@@ -202,7 +202,7 @@ class OrbitConnectionService : Service() {
           OrbitNodeRuntime.replayGuard.validateAndRecord(cmd.nonce, cmd.timestampMs)
         }
         if (!verified) {
-          sendCommandResult(cmd, false, "Rejected command: invalid signature or replay window expired", null)
+          sendCommandResult(cmd, false, "تم رفض الأمر: التوقيع غير صالح أو انتهت نافذة الحماية", null)
           return
         }
         executeRemoteCommand(cmd)
@@ -217,13 +217,13 @@ class OrbitConnectionService : Service() {
     val access = OrbitAccessibilityService.instance
 
     var ok = true
-    var msg = "Executed ${cmd.type.name}"
+    var msg = "تم تنفيذ ${cmd.type.name}"
     var dataJson: String? = null
 
     when (cmd.type) {
       RemoteCommandType.TAP -> {
         if (!OrbitNodeRuntime.privacyAllowRemoteTouch.value || access == null) {
-          ok = false; msg = "Accessibility Assist disabled or touch blocked by privacy toggle"
+          ok = false; msg = "خدمة تسهيل الوصول معطلة أو اللمس محجوب من إعدادات الخصوصية"
         } else {
           val x = cmd.params["x"]?.toFloatOrNull() ?: 0.5f
           val y = cmd.params["y"]?.toFloatOrNull() ?: 0.5f
@@ -232,14 +232,14 @@ class OrbitConnectionService : Service() {
       }
       RemoteCommandType.LONG_PRESS -> {
         if (!OrbitNodeRuntime.privacyAllowRemoteTouch.value || access == null) {
-          ok = false; msg = "Accessibility Assist unavailable"
+          ok = false; msg = "خدمة تسهيل الوصول غير متاحة"
         } else {
           ok = access.performLongPress(cmd.params["x"]?.toFloatOrNull() ?: 0.5f, cmd.params["y"]?.toFloatOrNull() ?: 0.5f)
         }
       }
       RemoteCommandType.SWIPE -> {
         if (!OrbitNodeRuntime.privacyAllowRemoteTouch.value || access == null) {
-          ok = false; msg = "Accessibility Assist unavailable"
+          ok = false; msg = "خدمة تسهيل الوصول غير متاحة"
         } else {
           ok = access.performSwipe(
             cmd.params["x1"]?.toFloatOrNull() ?: 0.5f,
@@ -251,7 +251,7 @@ class OrbitConnectionService : Service() {
       }
       RemoteCommandType.SCROLL -> {
         ok = OrbitNodeRuntime.privacyAllowRemoteTouch.value && (access?.performScroll(cmd.params["direction"] ?: "UP") == true)
-        if (!ok) msg = "Scroll failed: enable Accessibility Assist"
+        if (!ok) msg = "فشل التمرير: يرجى تفعيل خدمة تسهيل الوصول"
       }
       RemoteCommandType.BACK -> ok = access?.triggerGlobalNavigation("BACK") == true
       RemoteCommandType.HOME -> ok = access?.triggerGlobalNavigation("HOME") == true
@@ -267,7 +267,7 @@ class OrbitConnectionService : Service() {
         if (launch != null) {
           startActivity(launch)
         } else {
-          ok = false; msg = "Package $pkg has no launch activity"
+          ok = false; msg = "الحزمة $pkg لا تملك نشاط تشغيل مباشر"
         }
       }
       RemoteCommandType.OPEN_APP_INFO -> {
@@ -291,7 +291,7 @@ class OrbitConnectionService : Service() {
       RemoteCommandType.SET_BRIGHTNESS -> {
         val pct = cmd.params["percent"]?.toIntOrNull() ?: 60
         ok = collector.setBrightnessPercent(pct)
-        if (!ok) msg = "Modify System Settings permission required on Node"
+        if (!ok) msg = "مطلوب صلاحية تعديل إعدادات النظام على الجهاز التابع"
       }
       RemoteCommandType.OPEN_SYSTEM_SETTINGS -> {
         startActivity(Intent(Settings.ACTION_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
@@ -304,7 +304,7 @@ class OrbitConnectionService : Service() {
       }
       RemoteCommandType.REQUEST_FILES_LIST -> {
         if (!OrbitNodeRuntime.privacyAllowFiles.value) {
-          ok = false; msg = "File access disabled in Node Privacy Controls"
+          ok = false; msg = "الوصول إلى الملفات معطّل من ضوابط الخصوصية"
         } else {
           dataJson = OrbitJson.encodeToString(collector.listAuthorizedFiles())
         }
@@ -331,7 +331,7 @@ class OrbitConnectionService : Service() {
       RemoteCommandType.START_CAMERA_STREAM -> {
         val lens = cmd.params["lens"] ?: "BACK"
         if (!OrbitNodeRuntime.privacyAllowCamera.value) {
-          ok = false; msg = "Camera sharing blocked by Node Privacy Controls"
+          ok = false; msg = "بث الكاميرا محجوب من ضوابط الخصوصية"
         } else {
           OrbitNodeRuntime.setCameraState(true, lens)
           startForegroundServiceCompatible(Intent(this, OrbitCameraAudioService::class.java))
@@ -344,7 +344,7 @@ class OrbitConnectionService : Service() {
       RemoteCommandType.TOGGLE_MICROPHONE -> {
         val enable = cmd.params["enabled"] == "true"
         if (enable && !OrbitNodeRuntime.privacyAllowMic.value) {
-          ok = false; msg = "Microphone blocked by Node Privacy Controls"
+          ok = false; msg = "المايكروفون محجوب من ضوابط الخصوصية"
         } else {
           OrbitNodeRuntime.setMicState(enable)
           if (enable) startForegroundServiceCompatible(Intent(this, OrbitCameraAudioService::class.java))
@@ -354,23 +354,23 @@ class OrbitConnectionService : Service() {
       RemoteCommandType.LOCK_DEVICE_NOW -> {
         val res = policyEngine.lockDeviceNow()
         ok = res.isSuccess
-        if (!ok) msg = res.exceptionOrNull()?.message ?: "Device Admin required"
+        if (!ok) msg = res.exceptionOrNull()?.message ?: "صلاحية مسؤول الجهاز مطلوبة"
       }
       RemoteCommandType.APPLY_DEVICE_POLICY -> {
         val policy = runCatching { OrbitJson.decodeFromString<DevicePolicyConfig>(cmd.params["policyJson"].orEmpty()) }.getOrNull()
         if (policy == null) {
-          ok = false; msg = "Invalid policy payload"
+          ok = false; msg = "بيانات السياسة غير صالحة"
         } else {
           val res = policyEngine.applyPolicy(policy)
           ok = res.isSuccess
-          msg = res.getOrElse { it.message ?: "Policy apply failed" }
+          msg = res.getOrElse { it.message ?: "فشل تطبيق السياسة" }
         }
       }
       RemoteCommandType.STOP_SESSION -> OrbitNodeRuntime.emergencyKillAll(this)
       else -> Unit
     }
 
-    OrbitNodeRuntime.appendActivity("${cmd.type.name}: ${if (ok) "OK" else "FAILED"} ($msg)")
+    OrbitNodeRuntime.appendActivity("${cmd.type.name}: ${if (ok) "نجاح" else "فشل"} ($msg)")
     sendCommandResult(cmd, ok, msg, dataJson)
   }
 
@@ -412,7 +412,7 @@ class OrbitConnectionService : Service() {
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
       val nm = getSystemService(NotificationManager::class.java)
       nm.createNotificationChannel(
-        NotificationChannel(CHANNEL_ID, "ORBIT NODE Connection", NotificationManager.IMPORTANCE_LOW)
+        NotificationChannel(CHANNEL_ID, "اتصال ORBIT NODE", NotificationManager.IMPORTANCE_LOW)
       )
     }
   }
@@ -431,7 +431,7 @@ class OrbitConnectionService : Service() {
     )
     .addAction(
       android.R.drawable.ic_menu_close_clear_cancel,
-      "Kill Switch",
+      "إيقاف طارئ",
       PendingIntent.getService(
         this,
         2,
@@ -454,17 +454,17 @@ class OrbitCameraAudioService : Service() {
   override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
       getSystemService(NotificationManager::class.java).createNotificationChannel(
-        NotificationChannel(CHANNEL_ID, "ORBIT Camera & Mic", NotificationManager.IMPORTANCE_HIGH)
+        NotificationChannel(CHANNEL_ID, "كاميرا ومايك ORBIT", NotificationManager.IMPORTANCE_HIGH)
       )
     }
-    val camState = if (OrbitNodeRuntime.cameraActive.value) "Camera (${OrbitNodeRuntime.cameraLens.value})" else ""
-    val micState = if (OrbitNodeRuntime.micActive.value) "Microphone" else ""
-    val desc = listOf(camState, micState).filter { it.isNotBlank() }.joinToString(" + ").ifBlank { "Media Share" }
+    val camState = if (OrbitNodeRuntime.cameraActive.value) "الكاميرا (${OrbitNodeRuntime.cameraLens.value})" else ""
+    val micState = if (OrbitNodeRuntime.micActive.value) "المايكروفون" else ""
+    val desc = listOf(camState, micState).filter { it.isNotBlank() }.joinToString(" + ").ifBlank { "بث الوسائط" }
 
     val notif = NotificationCompat.Builder(this, CHANNEL_ID)
       .setSmallIcon(android.R.drawable.ic_btn_speak_now)
-      .setContentTitle("ORBIT NODE — Announced $desc Active")
-      .setContentText("Owner explicitly enabled sharing. Tap ORBIT NODE to stop anytime.")
+      .setContentTitle("ORBIT NODE — بث $desc نشط")
+      .setContentText("فعّل المالك المشاركة صراحةً. اضغط على ORBIT NODE للإيقاف في أي وقت.")
       .setOngoing(true)
       .build()
 
@@ -492,7 +492,7 @@ class OrbitNotificationListenerService : NotificationListenerService() {
     val extras = sbn.notification?.extras ?: return
     val title = extras.getCharSequence("android.title")?.toString() ?: return
     val text = extras.getCharSequence("android.text")?.toString().orEmpty()
-    OrbitNodeRuntime.appendActivity("Notification from $pkg: $title")
+    OrbitNodeRuntime.appendActivity("إشعار من $pkg: $title")
     OrbitNodeRuntime.realtimeClient.sendEnvelope(
       RealtimeEnvelope(
         id = UUID.randomUUID().toString(),
@@ -519,11 +519,11 @@ class OrbitNotificationListenerService : NotificationListenerService() {
 
 class OrbitDeviceAdminReceiver : DeviceAdminReceiver() {
   override fun onEnabled(context: Context, intent: Intent) {
-    OrbitNodeRuntime.appendActivity("Device Admin enabled on this node")
+    OrbitNodeRuntime.appendActivity("تم تفعيل صلاحية مسؤول الجهاز على هذه العقدة")
   }
 
   override fun onDisabled(context: Context, intent: Intent) {
-    OrbitNodeRuntime.appendActivity("Device Admin disabled on this node")
+    OrbitNodeRuntime.appendActivity("تم تعطيل صلاحية مسؤول الجهاز على هذه العقدة")
   }
 }
 

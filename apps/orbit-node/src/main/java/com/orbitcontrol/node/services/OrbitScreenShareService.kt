@@ -55,18 +55,18 @@ class OrbitScreenShareService : Service() {
       }
       ACTION_PAUSE -> {
         isPaused.set(true)
-        updateNotification("Screen sharing paused by owner")
+        updateNotification("تم إيقاف مشاركة الشاشة مؤقتاً بواسطة المالك")
         return START_STICKY
       }
       ACTION_RESUME -> {
         isPaused.set(false)
-        updateNotification("Screen sharing active — tap Stop to end")
+        updateNotification("مشاركة الشاشة نشطة — اضغط إيقاف للإنهاء")
         return START_STICKY
       }
     }
 
     ensureChannel()
-    val notification = buildNotification("Screen sharing active — visible to owner")
+    val notification = buildNotification("مشاركة الشاشة نشطة — مرئية للمالك")
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
       startForeground(NOTIF_ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION)
     } else {
@@ -206,7 +206,7 @@ class OrbitScreenShareService : Service() {
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
       val nm = getSystemService(NotificationManager::class.java)
       nm.createNotificationChannel(
-        NotificationChannel(CHANNEL_ID, "ORBIT Screen Share", NotificationManager.IMPORTANCE_HIGH)
+        NotificationChannel(CHANNEL_ID, "مشاركة شاشة ORBIT", NotificationManager.IMPORTANCE_HIGH)
       )
     }
   }
@@ -218,7 +218,7 @@ class OrbitScreenShareService : Service() {
 
   private fun buildNotification(text: String) = NotificationCompat.Builder(this, CHANNEL_ID)
     .setSmallIcon(android.R.drawable.ic_menu_view)
-    .setContentTitle("ORBIT NODE — Screen Sharing")
+    .setContentTitle("ORBIT NODE — مشاركة الشاشة")
     .setContentText(text)
     .setOngoing(true)
     .setContentIntent(
@@ -231,7 +231,7 @@ class OrbitScreenShareService : Service() {
     )
     .addAction(
       android.R.drawable.ic_media_pause,
-      "Stop Sharing",
+      "إيقاف المشاركة",
       PendingIntent.getService(
         this,
         1,

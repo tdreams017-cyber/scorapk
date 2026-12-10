@@ -34,7 +34,7 @@ class DeviceOwnerPolicyEngine(private val context: Context) {
     val isAdmin = mgr.isAdminActive(adminComp)
     val isOwner = mgr.isDeviceOwnerApp(context.packageName)
     if (!isAdmin && !isOwner) {
-      error("ORBIT NODE is neither Device Admin nor Device Owner. Activate Device Admin or provision Device Owner first.")
+      error("تطبيق ORBIT NODE ليس مسؤول جهاز ولا مالك جهاز. فعّل مسؤول الجهاز أو هيّئه كمالك جهاز أولاً.")
     }
 
     @Suppress("DEPRECATION")
@@ -60,29 +60,29 @@ class DeviceOwnerPolicyEngine(private val context: Context) {
         mgr.setSystemUpdatePolicy(adminComp, updatePolicy)
       }
     }
-    if (isOwner) "Applied full Device Owner policy" else "Applied Device Admin policy (DPC policies require Device Owner)"
+    if (isOwner) "تم تطبيق سياسة مالك الجهاز الكاملة" else "تم تطبيق سياسة مسؤول الجهاز (سياسات DPC تتطلب مالك الجهاز)"
   }
 
   fun lockDeviceNow(): Result<Unit> = runCatching {
-    val mgr = dpm ?: error("DevicePolicyManager unavailable")
-    if (!mgr.isAdminActive(adminComp)) error("Device Admin is not active")
+    val mgr = dpm ?: error("DevicePolicyManager غير متاح")
+    if (!mgr.isAdminActive(adminComp)) error("مسؤول الجهاز غير مفعّل")
     mgr.lockNow()
   }
 
   fun wipeDeviceWithExplicitConfirmation(confirmed: Boolean): Result<Unit> = runCatching {
-    require(confirmed) { "Explicit confirmation required before wipeData()" }
-    val mgr = dpm ?: error("DevicePolicyManager unavailable")
-    if (!mgr.isAdminActive(adminComp)) error("Device Admin is not active")
+    require(confirmed) { "مطلوب تأكيد صريح قبل تنفيذ المسح" }
+    val mgr = dpm ?: error("DevicePolicyManager غير متاح")
+    if (!mgr.isAdminActive(adminComp)) error("مسؤول الجهاز غير مفعّل")
     @Suppress("DEPRECATION")
     mgr.wipeData(0)
   }
 
   fun provisioningGuide(): String = """
-    Android Enterprise Device Owner Provisioning:
-    1. Ensure no user accounts exist on the target phone (or factory reset first).
-    2. Install ORBIT NODE APK onto the target phone.
-    3. Run over USB debugging:
+    تهيئة مالك الجهاز المؤسسي (Android Enterprise Device Owner):
+    1. تأكد من عدم وجود حسابات مستخدمين على الهاتف المستهدف (أو بعد إعادة ضبط المصنع).
+    2. ثبّت ملف ORBIT NODE APK على الهاتف المستهدف.
+    3. نفّذ عبر تصحيح أخطاء USB:
        adb shell dpm set-device-owner com.orbitcontrol.node/.services.OrbitDeviceAdminReceiver
-    4. Or enroll via Android Enterprise QR Provisioning during initial device setup.
+    4. أو سجّل الجهاز عبر Android Enterprise QR Provisioning أثناء الإعداد الأولي.
   """.trimIndent()
 }

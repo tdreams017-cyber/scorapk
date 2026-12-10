@@ -51,8 +51,8 @@ class NodeTelemetryCollector(private val context: Context) {
     val cellOn = caps?.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR) == true
     val networkType = when {
       wifiOn -> "Wi-Fi"
-      cellOn -> "Cellular"
-      else -> "Offline"
+      cellOn -> "بيانات الجوال"
+      else -> "غير متصل"
     }
 
     val btAdapter = (context.getSystemService(Context.BLUETOOTH_SERVICE) as? BluetoothManager)?.adapter

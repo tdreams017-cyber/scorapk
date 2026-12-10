@@ -155,15 +155,15 @@ class OrbitNodeViewModel(application: Application) : AndroidViewModel(applicatio
           permissions = permissionEngine.inspectAllPermissions()
         )
         api.registerOrHeartbeatDevice(dev)
-        prefs.edit().putBoolean("is_paired", true).putString("master_name", "Account Direct Link").apply()
+        prefs.edit().putBoolean("is_paired", true).putString("master_name", "ربط مباشر بالحساب").apply()
         _uiState.update {
-          it.copy(isBusy = false, accountEmail = auth.user.email, isPaired = true, statusMessage = "Device registered & linked")
+          it.copy(isBusy = false, accountEmail = auth.user.email, isPaired = true, statusMessage = "تم تسجيل الجهاز وربطه")
         }
-        OrbitNodeRuntime.appendActivity("Device registered to ${auth.user.email}")
+        OrbitNodeRuntime.appendActivity("تم تسجيل الجهاز لحساب ${auth.user.email}")
         connectStandby()
         onSuccess()
       }.onFailure { err ->
-        _uiState.update { it.copy(isBusy = false, statusMessage = err.message ?: "Registration failed") }
+        _uiState.update { it.copy(isBusy = false, statusMessage = err.message ?: "فشل تسجيل الجهاز") }
       }
     }
   }
@@ -191,16 +191,16 @@ class OrbitNodeViewModel(application: Application) : AndroidViewModel(applicatio
           publicKeyFingerprint = fp
         )
       ).onSuccess { token ->
-        _uiState.update { it.copy(isBusy = false, pendingPairingToken = token, statusMessage = "Code verified") }
+        _uiState.update { it.copy(isBusy = false, pendingPairingToken = token, statusMessage = "تم التحقق من الرمز") }
         onReadyForApproval()
       }.onFailure { err ->
         // If offline/local preview, still show parsed QR token when valid
         val localTok = decoded.getOrNull()
         if (localTok != null) {
-          _uiState.update { it.copy(isBusy = false, pendingPairingToken = localTok, statusMessage = "Offline QR parsed — connect to server to finalize") }
+          _uiState.update { it.copy(isBusy = false, pendingPairingToken = localTok, statusMessage = "تمت قراءة QR محلياً — اتصل بالخادم لإتمام الربط") }
           onReadyForApproval()
         } else {
-          _uiState.update { it.copy(isBusy = false, statusMessage = err.message ?: "Invalid pairing QR or code") }
+          _uiState.update { it.copy(isBusy = false, statusMessage = err.message ?: "رمز QR أو كود الاقتران غير صالح") }
         }
       }
     }
@@ -209,8 +209,8 @@ class OrbitNodeViewModel(application: Application) : AndroidViewModel(applicatio
   fun approvePendingPairing(approved: Boolean, onDone: () -> Unit) {
     val token = _uiState.value.pendingPairingToken ?: return
     if (!approved) {
-      _uiState.update { it.copy(pendingPairingToken = null, statusMessage = "Pairing declined by owner") }
-      OrbitNodeRuntime.appendActivity("Pairing request rejected by device owner")
+      _uiState.update { it.copy(pendingPairingToken = null, statusMessage = "تم رفض الاقتران بواسطة المالك") }
+      OrbitNodeRuntime.appendActivity("رفض مالك الجهاز طلب الاقتران")
       onDone()
       return
     }
@@ -219,9 +219,9 @@ class OrbitNodeViewModel(application: Application) : AndroidViewModel(applicatio
       .putString("master_name", token.masterDeviceName)
       .apply()
     _uiState.update {
-      it.copy(isPaired = true, pairedMasterName = token.masterDeviceName, pendingPairingToken = null, statusMessage = "Paired with ${token.masterDeviceName}")
+      it.copy(isPaired = true, pairedMasterName = token.masterDeviceName, pendingPairingToken = null, statusMessage = "تم الاقتران مع ${token.masterDeviceName}")
     }
-    OrbitNodeRuntime.appendActivity("Approved pairing with ${token.masterDeviceName}")
+    OrbitNodeRuntime.appendActivity("تمت الموافقة على الاقتران مع ${token.masterDeviceName}")
     connectStandby()
     onDone()
   }
@@ -243,7 +243,7 @@ class OrbitNodeViewModel(application: Application) : AndroidViewModel(applicatio
       )
     }
     refreshDiagnostics()
-    OrbitNodeRuntime.appendActivity("Authorized SAF folder: $uri")
+    OrbitNodeRuntime.appendActivity("تم تفويض مجلد SAF: $uri")
   }
 
   fun startMediaProjection(resultCode: Int, data: Intent) {
@@ -256,7 +256,7 @@ class OrbitNodeViewModel(application: Application) : AndroidViewModel(applicatio
     }
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) ctx.startForegroundService(svcIntent)
     else ctx.startService(svcIntent)
-    OrbitNodeRuntime.appendActivity("MediaProjection screen sharing started")
+    OrbitNodeRuntime.appendActivity("بدأت مشاركة الشاشة عبر MediaProjection")
     refreshDiagnostics()
   }
 
@@ -274,7 +274,7 @@ class OrbitNodeViewModel(application: Application) : AndroidViewModel(applicatio
       keystore.clearSecret("device_secret")
       prefs.edit().putBoolean("is_paired", false).remove("master_name").apply()
       ctx.stopService(Intent(ctx, OrbitConnectionService::class.java))
-      _uiState.update { it.copy(isPaired = false, pairedMasterName = "", statusMessage = "Device unpaired") }
+      _uiState.update { it.copy(isPaired = false, pairedMasterName = "", statusMessage = "تم إلغاء ربط الجهاز") }
       onUnpaired()
     }
   }

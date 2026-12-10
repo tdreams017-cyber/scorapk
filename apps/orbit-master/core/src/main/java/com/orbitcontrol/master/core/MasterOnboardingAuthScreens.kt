@@ -64,7 +64,7 @@ fun MasterOnboardingScreen(
     item {
       Image(
         painter = painterResource(id = com.orbitcontrol.shared.ui.R.drawable.img_onboarding_sync),
-        contentDescription = "ORBIT Multi-Device Mesh Sync",
+        contentDescription = "مزامنة أجهزة ORBIT",
         contentScale = ContentScale.Crop,
         modifier = Modifier
           .fillMaxWidth()
@@ -73,12 +73,12 @@ fun MasterOnboardingScreen(
       )
     }
     item {
-      OrbitStatusPill("PERSONAL MULTI-DEVICE COMMAND", OrbitColors.ElectricBlueGlow)
+      OrbitStatusPill("منصة التحكم الشخصية متعددة الأجهزة", OrbitColors.ElectricBlueGlow)
       Spacer(Modifier.height(10.dp))
-      Text("Control every personal Android node from one command deck.", style = MaterialTheme.typography.headlineMedium, color = OrbitColors.TextPrimary)
+      Text("تحكّم بكل هواتفك الشخصية من لوحة قيادة واحدة.", style = MaterialTheme.typography.headlineMedium, color = OrbitColors.TextPrimary)
       Spacer(Modifier.height(8.dp))
       Text(
-        "Live screen viewing, Accessibility gesture control, SHA-256 verified file transfers, app management, and Device Owner policies over encrypted WebSocket & WebRTC.",
+        "مشاهدة الشاشة مباشرة، التحكم بالإيماءات عبر إمكانية الوصول، نقل الملفات بالتحقق SHA-256، إدارة التطبيقات، وسياسات المالك عبر اتصال WebSocket و WebRTC المشفّر.",
         style = MaterialTheme.typography.bodyLarge,
         color = OrbitColors.TextSecondary
       )
@@ -88,15 +88,15 @@ fun MasterOnboardingScreen(
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
           Icon(Icons.Default.VerifiedUser, contentDescription = null, tint = OrbitColors.EmeraldOnline)
           Column {
-            Text("Transparent Owner Consent", style = MaterialTheme.typography.titleMedium, color = OrbitColors.TextPrimary)
-            Text("Explicit QR pairing, Keystore keys, replay protection, and instant Kill Switch on every node.", style = MaterialTheme.typography.bodyMedium, color = OrbitColors.TextSecondary)
+            Text("موافقة صريحة وشفافية كاملة", style = MaterialTheme.typography.titleMedium, color = OrbitColors.TextPrimary)
+            Text("اقتران QR صريح، مفاتيح Keystore، حماية من إعادة الإرسال، ومفتاح إيقاف فوري على كل جهاز.", style = MaterialTheme.typography.bodyMedium, color = OrbitColors.TextSecondary)
           }
         }
       }
     }
     item {
       OrbitGradientButton(
-        text = "Create Owner Account",
+        text = "إنشاء حساب المالك",
         icon = Icons.Default.RocketLaunch,
         onClick = onGetStarted,
         testTag = "onboarding_register_button",
@@ -109,7 +109,7 @@ fun MasterOnboardingScreen(
         modifier = Modifier.fillMaxWidth().heightIn(min = 50.dp).testTag("onboarding_login_button"),
         shape = RoundedCornerShape(14.dp)
       ) {
-        Text("Sign In to Existing Account", color = OrbitColors.TextPrimary)
+        Text("تسجيل الدخول لحساب حالي", color = OrbitColors.TextPrimary)
       }
     }
   }
@@ -129,16 +129,16 @@ fun MasterLoginScreen(
   Column(modifier = Modifier.fillMaxSize()) {
     Row(modifier = Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
       IconButton(onClick = onBack, modifier = Modifier.minimumInteractiveComponentSize()) {
-        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back", tint = OrbitColors.TextPrimary)
+        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "رجوع", tint = OrbitColors.TextPrimary)
       }
-      Text("Sign In", style = MaterialTheme.typography.headlineSmall, color = OrbitColors.TextPrimary)
+      Text("تسجيل الدخول", style = MaterialTheme.typography.headlineSmall, color = OrbitColors.TextPrimary)
     }
     LazyColumn(contentPadding = PaddingValues(20.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
       item {
         OutlinedTextField(
           value = serverUrl,
           onValueChange = { serverUrl = it },
-          label = { Text("Unified Backend URL") },
+          label = { Text("رابط الخادم الموحّد") },
           modifier = Modifier.fillMaxWidth().testTag("login_server_input")
         )
       }
@@ -146,7 +146,7 @@ fun MasterLoginScreen(
         OutlinedTextField(
           value = email,
           onValueChange = { email = it },
-          label = { Text("Owner Email") },
+          label = { Text("بريد المالك الإلكتروني") },
           modifier = Modifier.fillMaxWidth().testTag("login_email_input")
         )
       }
@@ -154,7 +154,7 @@ fun MasterLoginScreen(
         OutlinedTextField(
           value = password,
           onValueChange = { password = it },
-          label = { Text("Password") },
+          label = { Text("كلمة المرور") },
           visualTransformation = PasswordVisualTransformation(),
           modifier = Modifier.fillMaxWidth().testTag("login_password_input")
         )
@@ -164,7 +164,7 @@ fun MasterLoginScreen(
       }
       item {
         OrbitGradientButton(
-          text = if (ui.isLoading) "Authenticating..." else "Sign In to ORBIT MASTER",
+          text = if (ui.isLoading) "جاري التحقق..." else "دخول إلى ORBIT MASTER",
           enabled = !ui.isLoading && email.contains("@") && password.length >= 8,
           onClick = { onLogin(serverUrl, email, password) },
           testTag = "login_submit_button",
@@ -173,7 +173,7 @@ fun MasterLoginScreen(
       }
       item {
         TextButton(onClick = onGoRegister, modifier = Modifier.align(Alignment.CenterHorizontally)) {
-          Text("Need an account? Register here", color = OrbitColors.CyanPulse)
+          Text("ليس لديك حساب؟ أنشئ حساباً جديداً", color = OrbitColors.CyanPulse)
         }
       }
     }
@@ -194,16 +194,16 @@ fun MasterRegisterScreen(
   Column(modifier = Modifier.fillMaxSize()) {
     Row(modifier = Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
       IconButton(onClick = onBack, modifier = Modifier.minimumInteractiveComponentSize()) {
-        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back", tint = OrbitColors.TextPrimary)
+        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "رجوع", tint = OrbitColors.TextPrimary)
       }
-      Text("Create ORBIT Account", style = MaterialTheme.typography.headlineSmall, color = OrbitColors.TextPrimary)
+      Text("إنشاء حساب ORBIT", style = MaterialTheme.typography.headlineSmall, color = OrbitColors.TextPrimary)
     }
     LazyColumn(contentPadding = PaddingValues(20.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
       item {
         OutlinedTextField(
           value = serverUrl,
           onValueChange = { serverUrl = it },
-          label = { Text("Unified Backend URL") },
+          label = { Text("رابط الخادم الموحّد") },
           modifier = Modifier.fillMaxWidth()
         )
       }
@@ -211,7 +211,7 @@ fun MasterRegisterScreen(
         OutlinedTextField(
           value = displayName,
           onValueChange = { displayName = it },
-          label = { Text("Display Name") },
+          label = { Text("الاسم الظاهر") },
           modifier = Modifier.fillMaxWidth().testTag("register_name_input")
         )
       }
@@ -219,7 +219,7 @@ fun MasterRegisterScreen(
         OutlinedTextField(
           value = email,
           onValueChange = { email = it },
-          label = { Text("Email Address") },
+          label = { Text("البريد الإلكتروني") },
           modifier = Modifier.fillMaxWidth().testTag("register_email_input")
         )
       }
@@ -227,7 +227,7 @@ fun MasterRegisterScreen(
         OutlinedTextField(
           value = password,
           onValueChange = { password = it },
-          label = { Text("Password (min 8 chars)") },
+          label = { Text("كلمة المرور (8 أحرف على الأقل)") },
           visualTransformation = PasswordVisualTransformation(),
           modifier = Modifier.fillMaxWidth().testTag("register_password_input")
         )
@@ -237,7 +237,7 @@ fun MasterRegisterScreen(
       }
       item {
         OrbitGradientButton(
-          text = if (ui.isLoading) "Creating Account..." else "Create Account & Enter Deck",
+          text = if (ui.isLoading) "جاري إنشاء الحساب..." else "إنشاء الحساب ودخول لوحة التحكم",
           enabled = !ui.isLoading && displayName.isNotBlank() && email.contains("@") && password.length >= 8,
           onClick = { onRegister(serverUrl, displayName, email, password) },
           testTag = "register_submit_button",

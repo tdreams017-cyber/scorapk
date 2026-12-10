@@ -6,11 +6,14 @@ import androidx.compose.material3.Shapes
 import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
@@ -125,10 +128,12 @@ val OrbitShapes = Shapes(
 
 @Composable
 fun OrbitControlTheme(content: @Composable () -> Unit) {
-  MaterialTheme(
-    colorScheme = OrbitDarkColorScheme,
-    typography = OrbitTypography,
-    shapes = OrbitShapes,
-    content = content
-  )
+  CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+    MaterialTheme(
+      colorScheme = OrbitDarkColorScheme,
+      typography = OrbitTypography,
+      shapes = OrbitShapes,
+      content = content
+    )
+  }
 }

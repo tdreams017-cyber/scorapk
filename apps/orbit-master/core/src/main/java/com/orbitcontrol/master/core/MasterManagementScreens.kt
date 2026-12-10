@@ -42,16 +42,16 @@ fun MasterFileManagerScreen(
   Column(modifier = Modifier.fillMaxSize()) {
     Row(modifier = Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
       IconButton(onClick = onBack, modifier = Modifier.minimumInteractiveComponentSize()) {
-        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back", tint = OrbitColors.TextPrimary)
+        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "رجوع", tint = OrbitColors.TextPrimary)
       }
-      Text("Authorized File Manager", style = MaterialTheme.typography.headlineSmall, color = OrbitColors.TextPrimary)
+      Text("مدير الملفات المصرح به", style = MaterialTheme.typography.headlineSmall, color = OrbitColors.TextPrimary)
     }
 
     LazyColumn(contentPadding = PaddingValues(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
       item {
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
           OrbitGradientButton(
-            text = "Upload File (SHA-256)",
+            text = "رفع ملف (SHA-256)",
             icon = Icons.Default.UploadFile,
             onClick = { pickerLauncher.launch(arrayOf("*/*")) },
             modifier = Modifier.weight(1f)
@@ -59,13 +59,13 @@ fun MasterFileManagerScreen(
           OutlinedButton(
             onClick = { vm.sendCommand(RemoteCommandType.REQUEST_FILES_LIST) },
             modifier = Modifier.heightIn(min = 50.dp)
-          ) { Text("Refresh") }
+          ) { Text("تحديث") }
         }
       }
 
       item {
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-          OutlinedTextField(value = newFolderName, onValueChange = { newFolderName = it }, label = { Text("New Folder") }, modifier = Modifier.weight(1f))
+          OutlinedTextField(value = newFolderName, onValueChange = { newFolderName = it }, label = { Text("مجلد جديد") }, modifier = Modifier.weight(1f))
           OutlinedButton(
             onClick = {
               if (newFolderName.isNotBlank()) {
@@ -74,25 +74,25 @@ fun MasterFileManagerScreen(
               }
             },
             modifier = Modifier.heightIn(min = 50.dp)
-          ) { Text("Create") }
+          ) { Text("إنشاء") }
         }
       }
 
       item {
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-          FilterChip(selected = selectedKind == null, onClick = { selectedKind = null }, label = { Text("All") })
-          FilterChip(selected = selectedKind == FileMediaKind.IMAGE, onClick = { selectedKind = FileMediaKind.IMAGE }, label = { Text("Images") })
-          FilterChip(selected = selectedKind == FileMediaKind.VIDEO, onClick = { selectedKind = FileMediaKind.VIDEO }, label = { Text("Videos") })
-          FilterChip(selected = selectedKind == FileMediaKind.DOCUMENT, onClick = { selectedKind = FileMediaKind.DOCUMENT }, label = { Text("Docs") })
+          FilterChip(selected = selectedKind == null, onClick = { selectedKind = null }, label = { Text("الكل") })
+          FilterChip(selected = selectedKind == FileMediaKind.IMAGE, onClick = { selectedKind = FileMediaKind.IMAGE }, label = { Text("صور") })
+          FilterChip(selected = selectedKind == FileMediaKind.VIDEO, onClick = { selectedKind = FileMediaKind.VIDEO }, label = { Text("فيديو") })
+          FilterChip(selected = selectedKind == FileMediaKind.DOCUMENT, onClick = { selectedKind = FileMediaKind.DOCUMENT }, label = { Text("مستندات") })
         }
       }
 
       if (ui.fileTransfers.isNotEmpty()) {
         item {
           Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-            Text("Transfers", style = MaterialTheme.typography.titleMedium, color = OrbitColors.CyanPulse)
+            Text("التحويلات", style = MaterialTheme.typography.titleMedium, color = OrbitColors.CyanPulse)
             TextButton(onClick = { vm.toggleTransferPause() }) {
-              Text(if (ui.transferPaused) "Resume Transfer" else "Pause Transfer")
+              Text(if (ui.transferPaused) "استئناف النقل" else "إيقاف النقل مؤقتاً")
             }
           }
         }
@@ -101,7 +101,7 @@ fun MasterFileManagerScreen(
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
               Text(tr.fileName, style = MaterialTheme.typography.titleMedium, color = OrbitColors.TextPrimary)
               OrbitStatusPill(
-                label = if (tr.integrityVerified) "SHA-256 OK" else tr.status.name,
+                label = if (tr.integrityVerified) "SHA-256 سليم" else tr.status.name,
                 color = if (tr.integrityVerified) OrbitColors.EmeraldOnline else OrbitColors.ElectricBlueGlow
               )
             }
@@ -119,8 +119,8 @@ fun MasterFileManagerScreen(
         item {
           OrbitEmptyState(
             Icons.Default.FolderShared,
-            "No Remote Files Listed",
-            "Ensure ORBIT NODE has an authorized SAF folder or shared workspace and an active connection."
+            "لا توجد ملفات عن بُعد",
+            "تأكد من تحديد مجلد SAF مصرح به على ORBIT NODE ووجود اتصال نشط."
           )
         }
       } else {
@@ -158,16 +158,16 @@ fun MasterAppManagerScreen(
   Column(modifier = Modifier.fillMaxSize()) {
     Row(modifier = Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
       IconButton(onClick = onBack, modifier = Modifier.minimumInteractiveComponentSize()) {
-        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back", tint = OrbitColors.TextPrimary)
+        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "رجوع", tint = OrbitColors.TextPrimary)
       }
-      Text("App Manager", style = MaterialTheme.typography.headlineSmall, color = OrbitColors.TextPrimary)
+      Text("مدير التطبيقات", style = MaterialTheme.typography.headlineSmall, color = OrbitColors.TextPrimary)
     }
 
     LazyColumn(contentPadding = PaddingValues(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
       item {
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-          OutlinedTextField(value = search, onValueChange = { search = it }, label = { Text("Search apps or packages") }, modifier = Modifier.weight(1f))
-          OutlinedButton(onClick = { vm.sendCommand(RemoteCommandType.REQUEST_APPS_LIST) }, modifier = Modifier.heightIn(min = 50.dp)) { Text("Sync") }
+          OutlinedTextField(value = search, onValueChange = { search = it }, label = { Text("ابحث عن التطبيقات أو الحزم") }, modifier = Modifier.weight(1f))
+          OutlinedButton(onClick = { vm.sendCommand(RemoteCommandType.REQUEST_APPS_LIST) }, modifier = Modifier.heightIn(min = 50.dp)) { Text("مزامنة") }
         }
       }
       val list = ui.remoteApps.filter {
@@ -175,7 +175,7 @@ fun MasterAppManagerScreen(
       }
       if (list.isEmpty()) {
         item {
-          OrbitEmptyState(Icons.Default.Apps, "No App Inventory Loaded", "Tap Sync while connected to ORBIT NODE to inspect launchable packages.")
+          OrbitEmptyState(Icons.Default.Apps, "لا توجد قائمة تطبيقات محمّلة", "اضغط مزامنة أثناء الاتصال بجهاز ORBIT NODE لاستعراض التطبيقات المثبتة.")
         }
       } else {
         items(list, key = { it.packageName }) { app ->
@@ -184,9 +184,9 @@ fun MasterAppManagerScreen(
             Text("${app.packageName} • v${app.versionName}", style = MaterialTheme.typography.labelSmall, color = OrbitColors.TextSecondary)
             Spacer(Modifier.height(8.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-              OutlinedButton(onClick = { vm.sendCommand(RemoteCommandType.LAUNCH_APP, mapOf("packageName" to app.packageName)) }) { Text("Launch") }
-              OutlinedButton(onClick = { vm.sendCommand(RemoteCommandType.OPEN_APP_INFO, mapOf("packageName" to app.packageName)) }) { Text("Info") }
-              OutlinedButton(onClick = { vm.sendCommand(RemoteCommandType.UNINSTALL_APP_PROMPT, mapOf("packageName" to app.packageName)) }) { Text("Uninstall") }
+              OutlinedButton(onClick = { vm.sendCommand(RemoteCommandType.LAUNCH_APP, mapOf("packageName" to app.packageName)) }) { Text("تشغيل") }
+              OutlinedButton(onClick = { vm.sendCommand(RemoteCommandType.OPEN_APP_INFO, mapOf("packageName" to app.packageName)) }) { Text("معلومات") }
+              OutlinedButton(onClick = { vm.sendCommand(RemoteCommandType.UNINSTALL_APP_PROMPT, mapOf("packageName" to app.packageName)) }) { Text("إزالة") }
             }
           }
         }
@@ -201,13 +201,13 @@ fun MasterPermissionsScreen(ui: OrbitMasterUiState, onBack: () -> Unit) {
   Column(modifier = Modifier.fillMaxSize()) {
     Row(modifier = Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
       IconButton(onClick = onBack, modifier = Modifier.minimumInteractiveComponentSize()) {
-        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back", tint = OrbitColors.TextPrimary)
+        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "رجوع", tint = OrbitColors.TextPrimary)
       }
-      Text("Node Permissions (${perms.size})", style = MaterialTheme.typography.headlineSmall, color = OrbitColors.TextPrimary)
+      Text("صلاحيات الجهاز التابع (${perms.size})", style = MaterialTheme.typography.headlineSmall, color = OrbitColors.TextPrimary)
     }
     if (perms.isEmpty()) {
       Box(modifier = Modifier.padding(20.dp)) {
-        OrbitEmptyState(Icons.Default.AdminPanelSettings, "No Permission Snapshot", "Select an online ORBIT NODE to inspect its granted permissions.")
+        OrbitEmptyState(Icons.Default.AdminPanelSettings, "لا توجد لقطة صلاحيات", "حدد جهاز ORBIT NODE متصل لعرض صلاحياته الحالية.")
       }
     } else {
       LazyColumn(contentPadding = PaddingValues(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -215,11 +215,11 @@ fun MasterPermissionsScreen(ui: OrbitMasterUiState, onBack: () -> Unit) {
           OrbitGlassCard {
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
               Text(p.title, style = MaterialTheme.typography.titleMedium, color = OrbitColors.TextPrimary, modifier = Modifier.weight(1f))
-              OrbitStatusPill(if (p.isGranted) "GRANTED" else "DENIED", if (p.isGranted) OrbitColors.EmeraldOnline else OrbitColors.AmberWarning)
+              OrbitStatusPill(if (p.isGranted) "ممنوحة" else "مرفوضة", if (p.isGranted) OrbitColors.EmeraldOnline else OrbitColors.AmberWarning)
             }
             Spacer(Modifier.height(4.dp))
             Text("${p.category.name} • ${p.reason}", style = MaterialTheme.typography.bodyMedium, color = OrbitColors.TextSecondary)
-            Text("Dependent: ${p.dependentFeatures.joinToString(", ")}", style = MaterialTheme.typography.labelSmall, color = OrbitColors.CyanPulse)
+            Text("الميزات المعتمدة: ${p.dependentFeatures.joinToString("، ")}", style = MaterialTheme.typography.labelSmall, color = OrbitColors.CyanPulse)
           }
         }
       }
@@ -249,51 +249,51 @@ fun MasterDevicePoliciesScreen(
   Column(modifier = Modifier.fillMaxSize()) {
     Row(modifier = Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
       IconButton(onClick = onBack, modifier = Modifier.minimumInteractiveComponentSize()) {
-        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back", tint = OrbitColors.TextPrimary)
+        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "رجوع", tint = OrbitColors.TextPrimary)
       }
-      Text("Enterprise Device Policies", style = MaterialTheme.typography.headlineSmall, color = OrbitColors.TextPrimary)
+      Text("سياسات الجهاز المؤسسية", style = MaterialTheme.typography.headlineSmall, color = OrbitColors.TextPrimary)
     }
 
     LazyColumn(contentPadding = PaddingValues(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
       item {
         OrbitGlassCard(borderColor = OrbitColors.VioletBorder) {
-          Text("DPC Status: Owner=${base.isDeviceOwnerActive} | Admin=${base.isDeviceAdminActive}", style = MaterialTheme.typography.labelSmall, color = OrbitColors.CyanPulse)
+          Text("حالة DPC: المالك=${if (base.isDeviceOwnerActive) "نعم" else "لا"} | المسؤول=${if (base.isDeviceAdminActive) "نعم" else "لا"}", style = MaterialTheme.typography.labelSmall, color = OrbitColors.CyanPulse)
           Spacer(Modifier.height(4.dp))
-          Text("Policies apply only when ORBIT NODE is activated as Device Admin or provisioned as Android Enterprise Device Owner.", style = MaterialTheme.typography.bodyMedium, color = OrbitColors.TextSecondary)
+          Text("تُطبَّق السياسات فقط عند تفعيل ORBIT NODE كمسؤول جهاز أو تهيئته كمالك جهاز Android Enterprise.", style = MaterialTheme.typography.bodyMedium, color = OrbitColors.TextSecondary)
         }
       }
       item {
-        OutlinedTextField(value = minPwd, onValueChange = { minPwd = it }, label = { Text("Minimum Password Length") }, modifier = Modifier.fillMaxWidth())
+        OutlinedTextField(value = minPwd, onValueChange = { minPwd = it }, label = { Text("الحد الأدنى لطول كلمة المرور") }, modifier = Modifier.fillMaxWidth())
       }
       item {
         OrbitGlassCard {
           Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-            Text("Disable Camera Hardware Policy", color = OrbitColors.TextPrimary)
+            Text("تعطيل كاميرا الجهاز بسياسة الإدارة", color = OrbitColors.TextPrimary)
             Switch(checked = camDisabled, onCheckedChange = { camDisabled = it })
           }
           Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-            Text("Disable Screen Capture (Device Owner)", color = OrbitColors.TextPrimary)
+            Text("منع التقاط الشاشة (Device Owner)", color = OrbitColors.TextPrimary)
             Switch(checked = capDisabled, onCheckedChange = { capDisabled = it })
           }
           Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-            Text("Enable Kiosk LockTask Mode", color = OrbitColors.TextPrimary)
+            Text("تفعيل وضع الكشك (LockTask)", color = OrbitColors.TextPrimary)
             Switch(checked = kioskEnabled, onCheckedChange = { kioskEnabled = it })
           }
         }
       }
       item {
-        OutlinedTextField(value = kioskPkg, onValueChange = { kioskPkg = it }, label = { Text("Kiosk Package Name") }, modifier = Modifier.fillMaxWidth())
+        OutlinedTextField(value = kioskPkg, onValueChange = { kioskPkg = it }, label = { Text("اسم حزمة وضع الكشك") }, modifier = Modifier.fillMaxWidth())
       }
       item {
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-          listOf("SYSTEM_DEFAULT", "AUTOMATIC", "POSTPONED").forEach { mode ->
-            FilterChip(selected = updatePol == mode, onClick = { updatePol = mode }, label = { Text(mode) })
+          listOf("SYSTEM_DEFAULT" to "النظام", "AUTOMATIC" to "تلقائي", "POSTPONED" to "مؤجل").forEach { (mode, label) ->
+            FilterChip(selected = updatePol == mode, onClick = { updatePol = mode }, label = { Text(label) })
           }
         }
       }
       item {
         OrbitGradientButton(
-          text = "Save & Enforce Policy",
+          text = "حفظ وتطبيق السياسة",
           icon = Icons.Default.Policy,
           onClick = {
             vm.saveDevicePolicy(
@@ -317,7 +317,7 @@ fun MasterDevicePoliciesScreen(
           colors = ButtonDefaults.buttonColors(containerColor = OrbitColors.CrimsonAlert),
           modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
         ) {
-          Text("Lock Device Immediately", color = Color.White)
+          Text("قفل الجهاز فوراً", color = Color.White)
         }
       }
     }
@@ -329,13 +329,13 @@ fun MasterNotificationsScreen(ui: OrbitMasterUiState, onBack: () -> Unit) {
   Column(modifier = Modifier.fillMaxSize()) {
     Row(modifier = Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
       IconButton(onClick = onBack, modifier = Modifier.minimumInteractiveComponentSize()) {
-        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back", tint = OrbitColors.TextPrimary)
+        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "رجوع", tint = OrbitColors.TextPrimary)
       }
-      Text("Notifications (${ui.notifications.size})", style = MaterialTheme.typography.headlineSmall, color = OrbitColors.TextPrimary)
+      Text("الإشعارات (${ui.notifications.size})", style = MaterialTheme.typography.headlineSmall, color = OrbitColors.TextPrimary)
     }
     if (ui.notifications.isEmpty()) {
       Box(modifier = Modifier.padding(20.dp)) {
-        OrbitEmptyState(Icons.Default.NotificationsNone, "All Clear", "Pairing, session, and mirrored node alerts will appear here.")
+        OrbitEmptyState(Icons.Default.NotificationsNone, "لا توجد تنبيهات", "تظهر هنا إشعارات الاقتران والجلسات والإشعارات المعكوسة من الأجهزة التابعة.")
       }
     } else {
       LazyColumn(contentPadding = PaddingValues(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -359,13 +359,13 @@ fun MasterActivityLogsScreen(ui: OrbitMasterUiState, onBack: () -> Unit) {
   Column(modifier = Modifier.fillMaxSize()) {
     Row(modifier = Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
       IconButton(onClick = onBack, modifier = Modifier.minimumInteractiveComponentSize()) {
-        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back", tint = OrbitColors.TextPrimary)
+        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "رجوع", tint = OrbitColors.TextPrimary)
       }
-      Text("Security Audit Logs (${ui.auditLogs.size})", style = MaterialTheme.typography.headlineSmall, color = OrbitColors.TextPrimary)
+      Text("سجل النشاط والأمان (${ui.auditLogs.size})", style = MaterialTheme.typography.headlineSmall, color = OrbitColors.TextPrimary)
     }
     if (ui.auditLogs.isEmpty()) {
       Box(modifier = Modifier.padding(20.dp)) {
-        OrbitEmptyState(Icons.Default.ReceiptLong, "No Audit Events", "Authentication, pairing, policy, and session events are immutably recorded here.")
+        OrbitEmptyState(Icons.Default.ReceiptLong, "لا توجد أحداث تدقيق", "تُسجَّل هنا أحداث الدخول والاقتران والسياسات والجلسات بشكل موثّق.")
       }
     } else {
       LazyColumn(contentPadding = PaddingValues(18.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -373,9 +373,9 @@ fun MasterActivityLogsScreen(ui: OrbitMasterUiState, onBack: () -> Unit) {
           OrbitGlassCard(contentPadding = PaddingValues(12.dp)) {
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
               Text(log.action, style = MaterialTheme.typography.titleMedium, color = OrbitColors.TextPrimary)
-              OrbitStatusPill(log.outcome, if (log.outcome == "SUCCESS") OrbitColors.EmeraldOnline else OrbitColors.AmberWarning)
+              OrbitStatusPill(if (log.outcome == "SUCCESS") "ناجح" else log.outcome, if (log.outcome == "SUCCESS") OrbitColors.EmeraldOnline else OrbitColors.AmberWarning)
             }
-            Text("Actor: ${log.actorRole} • Target: ${log.target}", style = MaterialTheme.typography.labelSmall, color = OrbitColors.TextSecondary)
+            Text("المنفّذ: ${log.actorRole} • الهدف: ${log.target}", style = MaterialTheme.typography.labelSmall, color = OrbitColors.TextSecondary)
             Text(OrbitFormatUtils.formatRelativeTime(log.createdAtEpochMs), style = MaterialTheme.typography.labelSmall, color = OrbitColors.CyanPulse)
           }
         }
@@ -396,29 +396,29 @@ fun MasterSettingsScreen(ui: OrbitMasterUiState, vm: OrbitMasterViewModel, onBac
   Column(modifier = Modifier.fillMaxSize()) {
     Row(modifier = Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
       IconButton(onClick = onBack, modifier = Modifier.minimumInteractiveComponentSize()) {
-        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back", tint = OrbitColors.TextPrimary)
+        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "رجوع", tint = OrbitColors.TextPrimary)
       }
-      Text("Settings", style = MaterialTheme.typography.headlineSmall, color = OrbitColors.TextPrimary)
+      Text("الإعدادات", style = MaterialTheme.typography.headlineSmall, color = OrbitColors.TextPrimary)
     }
 
     LazyColumn(contentPadding = PaddingValues(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
       item {
-        OutlinedTextField(value = serverUrl, onValueChange = { serverUrl = it }, label = { Text("ORBIT Backend Server URL") }, modifier = Modifier.fillMaxWidth())
+        OutlinedTextField(value = serverUrl, onValueChange = { serverUrl = it }, label = { Text("رابط خادم ORBIT الخلفي") }, modifier = Modifier.fillMaxWidth())
       }
       item {
         OrbitGlassCard {
           Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-            Text("Auto Reconnect on Network Switch", color = OrbitColors.TextPrimary)
+            Text("إعادة الاتصال التلقائي عند تغير الشبكة", color = OrbitColors.TextPrimary)
             Switch(checked = autoReconnect, onCheckedChange = { autoReconnect = it })
           }
           Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-            Text("Require Explicit Node Approval", color = OrbitColors.TextPrimary)
+            Text("تتطلب موافقة صريحة على الجهاز التابع", color = OrbitColors.TextPrimary)
             Switch(checked = requireApproval, onCheckedChange = { requireApproval = it })
           }
         }
       }
       item {
-        OutlinedTextField(value = retention, onValueChange = { retention = it }, label = { Text("Audit Log Retention (Days)") }, modifier = Modifier.fillMaxWidth())
+        OutlinedTextField(value = retention, onValueChange = { retention = it }, label = { Text("مدة الاحتفاظ بسجل النشاط (أيام)") }, modifier = Modifier.fillMaxWidth())
       }
       item {
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -429,7 +429,7 @@ fun MasterSettingsScreen(ui: OrbitMasterUiState, vm: OrbitMasterViewModel, onBac
       }
       item {
         OrbitGradientButton(
-          text = "Save Settings",
+          text = "حفظ الإعدادات",
           onClick = {
             vm.saveSettings(
               cur.copy(
@@ -446,7 +446,7 @@ fun MasterSettingsScreen(ui: OrbitMasterUiState, vm: OrbitMasterViewModel, onBac
       }
       item {
         OutlinedButton(onClick = onOpenAccount, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
-          Text("Account Management")
+          Text("إدارة الحساب")
         }
       }
     }
@@ -458,23 +458,23 @@ fun MasterAccountManagementScreen(ui: OrbitMasterUiState, onBack: () -> Unit, on
   Column(modifier = Modifier.fillMaxSize()) {
     Row(modifier = Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
       IconButton(onClick = onBack, modifier = Modifier.minimumInteractiveComponentSize()) {
-        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back", tint = OrbitColors.TextPrimary)
+        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "رجوع", tint = OrbitColors.TextPrimary)
       }
-      Text("Account Management", style = MaterialTheme.typography.headlineSmall, color = OrbitColors.TextPrimary)
+      Text("إدارة الحساب", style = MaterialTheme.typography.headlineSmall, color = OrbitColors.TextPrimary)
     }
     Column(modifier = Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
       OrbitGlassCard {
-        Text(ui.currentUser?.displayName ?: "Owner", style = MaterialTheme.typography.headlineSmall, color = OrbitColors.TextPrimary)
-        Text(ui.currentUser?.email ?: "Not signed in", style = MaterialTheme.typography.bodyLarge, color = OrbitColors.CyanPulse)
+        Text(ui.currentUser?.displayName ?: "المالك", style = MaterialTheme.typography.headlineSmall, color = OrbitColors.TextPrimary)
+        Text(ui.currentUser?.email ?: "غير مسجل الدخول", style = MaterialTheme.typography.bodyLarge, color = OrbitColors.CyanPulse)
         Spacer(Modifier.height(6.dp))
-        Text("Master Device UUID: ${ui.masterDeviceId}", style = MaterialTheme.typography.labelSmall, color = OrbitColors.TextSecondary)
+        Text("معرّف الجهاز الرئيسي UUID: ${ui.masterDeviceId}", style = MaterialTheme.typography.labelSmall, color = OrbitColors.TextSecondary)
       }
       Button(
         onClick = onLogout,
         colors = ButtonDefaults.buttonColors(containerColor = OrbitColors.CrimsonAlert),
         modifier = Modifier.fillMaxWidth().heightIn(min = 50.dp)
       ) {
-        Text("Sign Out", color = Color.White)
+        Text("تسجيل الخروج", color = Color.White)
       }
     }
   }
@@ -507,11 +507,11 @@ fun OrbitMasterRoot(vm: OrbitMasterViewModel) {
             if (showBottomBar && !isExpanded) {
               NavigationBar(containerColor = OrbitColors.DeepSpace.copy(alpha = 0.94f)) {
                 val items = listOf(
-                  Triple(MasterRoute.Dashboard, "Deck", Icons.Default.Dashboard),
-                  Triple(MasterRoute.Devices, "Devices", Icons.Default.Devices),
-                  Triple(MasterRoute.RemoteControl, "Control", Icons.Default.Gamepad),
-                  Triple(MasterRoute.FileManager, "Files", Icons.Default.Folder),
-                  Triple(MasterRoute.Settings, "Settings", Icons.Default.Settings)
+                  Triple(MasterRoute.Dashboard, "الرئيسية", Icons.Default.Dashboard),
+                  Triple(MasterRoute.Devices, "الأجهزة", Icons.Default.Devices),
+                  Triple(MasterRoute.RemoteControl, "التحكم", Icons.Default.Gamepad),
+                  Triple(MasterRoute.FileManager, "الملفات", Icons.Default.Folder),
+                  Triple(MasterRoute.Settings, "الإعدادات", Icons.Default.Settings)
                 )
                 items.forEach { (route, label, icon) ->
                   val selected = currentRoute.contains(route::class.simpleName ?: "")
@@ -530,11 +530,11 @@ fun OrbitMasterRoot(vm: OrbitMasterViewModel) {
             if (showBottomBar && isExpanded) {
               NavigationRail(containerColor = OrbitColors.DeepSpace.copy(alpha = 0.94f)) {
                 val items = listOf(
-                  Triple(MasterRoute.Dashboard, "Deck", Icons.Default.Dashboard),
-                  Triple(MasterRoute.Devices, "Devices", Icons.Default.Devices),
-                  Triple(MasterRoute.RemoteControl, "Control", Icons.Default.Gamepad),
-                  Triple(MasterRoute.FileManager, "Files", Icons.Default.Folder),
-                  Triple(MasterRoute.Settings, "Settings", Icons.Default.Settings)
+                  Triple(MasterRoute.Dashboard, "الرئيسية", Icons.Default.Dashboard),
+                  Triple(MasterRoute.Devices, "الأجهزة", Icons.Default.Devices),
+                  Triple(MasterRoute.RemoteControl, "التحكم", Icons.Default.Gamepad),
+                  Triple(MasterRoute.FileManager, "الملفات", Icons.Default.Folder),
+                  Triple(MasterRoute.Settings, "الإعدادات", Icons.Default.Settings)
                 )
                 items.forEach { (route, label, icon) ->
                   val selected = currentRoute.contains(route::class.simpleName ?: "")

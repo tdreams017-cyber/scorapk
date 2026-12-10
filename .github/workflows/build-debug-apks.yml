@@ -1,0 +1,59 @@
+name: Build Debug APKs
+
+on:
+  push:
+    branches: [ main, master ]
+  workflow_dispatch:
+
+jobs:
+  build-debug-apks:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Cache Gradle packages
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: ${{ runner.os }}-gradle-${{ hashFiles('**/*.gradle*', '**/gradle-wrapper.properties', 'gradle/libs.versions.toml') }}
+          restore-keys: |
+            ${{ runner.os }}-gradle-
+
+      - name: Ensure debug keystore exists for local CI debug signing
+        run: |
+          if [ ! -f debug.keystore ]; then
+            keytool -genkey -v -keystore debug.keystore -storepass android -alias androiddebugkey -keypass android -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Android Debug,O=Android,C=US"
+          fi
+
+      - name: Build Debug APKs
+        run: ./gradlew :apps:orbit-master:assembleDebug :apps:orbit-node:assembleDebug :app:assembleDebug --no-daemon --console=plain
+
+      - name: Upload ORBIT MASTER Debug APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: ORBIT-MASTER-debug-apk
+          path: apps/orbit-master/build/outputs/apk/debug/*.apk
+
+      - name: Upload ORBIT NODE Debug APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: ORBIT-NODE-debug-apk
+          path: apps/orbit-node/build/outputs/apk/debug/*.apk
+
+      - name: Upload ORBIT CONTROL Launcher Debug APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: ORBIT-CONTROL-debug-apk
+          path: app/build/outputs/apk/debug/*.apk

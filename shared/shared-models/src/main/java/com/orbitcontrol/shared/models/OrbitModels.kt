@@ -331,10 +331,10 @@ enum class StreamQualityPreset(
   val jpegQuality: Int,
   val targetFps: Int
 ) {
-  LOW_360P("360p Saver", 360, 48, 12),
-  BALANCED_540P("540p Balanced", 540, 62, 20),
-  HIGH_720P("720p Crisp", 720, 74, 24),
-  ULTRA_1080P("1080p Studio", 1080, 82, 30)
+  LOW_360P("توفير 360p", 360, 48, 12),
+  BALANCED_540P("متوازن 540p", 540, 62, 20),
+  HIGH_720P("عالي الدقة 720p", 720, 74, 24),
+  ULTRA_1080P("فائق الدقة 1080p", 1080, 82, 30)
 }
 
 @Serializable

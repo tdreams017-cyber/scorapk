@@ -109,7 +109,7 @@ class OrbitMasterViewModel(application: Application) : AndroidViewModel(applicat
     val clean = url.trim().trimEnd('/')
     prefs.edit().putString("server_url", clean).apply()
     apiClient.baseUrl = clean
-    _uiState.update { it.copy(serverUrl = clean, bannerMessage = "Server endpoint set to $clean") }
+    _uiState.update { it.copy(serverUrl = clean, bannerMessage = "تم تعيين عنوان الخادم إلى $clean") }
   }
 
   fun register(email: String, password: String, displayName: String, onSuccess: () -> Unit) {
@@ -117,7 +117,7 @@ class OrbitMasterViewModel(application: Application) : AndroidViewModel(applicat
       _uiState.update { it.copy(isLoading = true, bannerMessage = null) }
       apiClient.register(RegisterRequest(email.trim(), password, displayName.trim()))
         .onSuccess { auth -> onAuthSucceeded(auth, onSuccess) }
-        .onFailure { err -> _uiState.update { it.copy(isLoading = false, bannerMessage = err.message ?: "Registration failed") } }
+        .onFailure { err -> _uiState.update { it.copy(isLoading = false, bannerMessage = err.message ?: "فشل إنشاء الحساب") } }
     }
   }
 
@@ -126,7 +126,7 @@ class OrbitMasterViewModel(application: Application) : AndroidViewModel(applicat
       _uiState.update { it.copy(isLoading = true, bannerMessage = null) }
       apiClient.login(LoginRequest(email.trim(), password))
         .onSuccess { auth -> onAuthSucceeded(auth, onSuccess) }
-        .onFailure { err -> _uiState.update { it.copy(isLoading = false, bannerMessage = err.message ?: "Login failed") } }
+        .onFailure { err -> _uiState.update { it.copy(isLoading = false, bannerMessage = err.message ?: "فشل تسجيل الدخول") } }
     }
   }
 
@@ -268,7 +268,7 @@ class OrbitMasterViewModel(application: Application) : AndroidViewModel(applicat
             isLoading = false,
             currentPairingToken = tok,
             currentPairingQrUri = QrPairingCodec.encodeUri(tok),
-            bannerMessage = "Generated offline preview QR (start orbit-server for cloud pairing)"
+            bannerMessage = "تم توليد رمز QR محلي للمعاينة (شغّل الخادم orbit-server للاقتران السحابي)"
           )
         }
       }
@@ -281,7 +281,7 @@ class OrbitMasterViewModel(application: Application) : AndroidViewModel(applicat
       apiClient.approvePairing(PairingApprovalRequest(tok.tokenId, nodeDeviceId, approved))
         .onSuccess { res ->
           _uiState.update {
-            it.copy(bannerMessage = if (res.approved) "Device ${res.deviceId} paired!" else "Pairing rejected")
+            it.copy(bannerMessage = if (res.approved) "تم اقتران الجهاز ${res.deviceId} بنجاح" else "تم رفض الاقتران")
           }
           refreshAll()
         }
@@ -292,7 +292,7 @@ class OrbitMasterViewModel(application: Application) : AndroidViewModel(applicat
   fun unpairDevice(deviceId: String, onDone: () -> Unit) {
     viewModelScope.launch {
       apiClient.unpairDevice(deviceId).onSuccess {
-        _uiState.update { it.copy(bannerMessage = "Device unpaired and revoked") }
+        _uiState.update { it.copy(bannerMessage = "تم إلغاء ربط الجهاز وسحب صلاحيته") }
         refreshAll()
         onDone()
       }.onFailure { err -> _uiState.update { it.copy(bannerMessage = err.message) } }
@@ -311,10 +311,10 @@ class OrbitMasterViewModel(application: Application) : AndroidViewModel(applicat
           streamFps = _uiState.value.streamQuality.targetFps
         )
       ).onSuccess { sess ->
-        _uiState.update { it.copy(activeSession = sess, commandFeedback = "Session ${sess.type.name} active") }
+        _uiState.update { it.copy(activeSession = sess, commandFeedback = "الجلسة ${sess.type.name} نشطة") }
         onStarted()
       }.onFailure { err ->
-        _uiState.update { it.copy(commandFeedback = err.message ?: "Could not start session") }
+        _uiState.update { it.copy(commandFeedback = err.message ?: "تعذّر بدء الجلسة") }
       }
     }
   }
@@ -324,7 +324,7 @@ class OrbitMasterViewModel(application: Application) : AndroidViewModel(applicat
     viewModelScope.launch {
       sendCommand(RemoteCommandType.STOP_SESSION)
       apiClient.stopSession(sess.id).onSuccess {
-        _uiState.update { it.copy(activeSession = null, cameraActive = false, micActive = false, commandFeedback = "Session stopped") }
+        _uiState.update { it.copy(activeSession = null, cameraActive = false, micActive = false, commandFeedback = "تم إيقاف الجلسة") }
         refreshAll()
       }
     }
@@ -347,7 +347,7 @@ class OrbitMasterViewModel(application: Application) : AndroidViewModel(applicat
     val sent = realtimeClient.sendSignedCommand(cmd, target.id)
     _uiState.update {
       it.copy(
-        commandFeedback = if (sent) "Dispatched ${type.name}" else "Socket offline — reconnect to send ${type.name}"
+        commandFeedback = if (sent) "تم إرسال الأمر ${type.name}" else "الاتصال غير نشط — أعد الاتصال لإرسال ${type.name}"
       )
     }
   }
@@ -397,7 +397,7 @@ class OrbitMasterViewModel(application: Application) : AndroidViewModel(applicat
         Triple(fileName, mimeType, data)
       }
       if (bytes.isEmpty()) {
-        _uiState.update { it.copy(bannerMessage = "Selected file is empty or unreadable") }
+        _uiState.update { it.copy(bannerMessage = "الملف المختار فارغ أو غير قابل للقراءة") }
         return@launch
       }
       transferManager.uploadBytesResumable(
@@ -413,10 +413,10 @@ class OrbitMasterViewModel(application: Application) : AndroidViewModel(applicat
         }
       }.onSuccess { done ->
         _uiState.update {
-          it.copy(bannerMessage = "Transferred ${done.fileName} (SHA-256 verified: ${done.integrityVerified})")
+          it.copy(bannerMessage = "تم نقل ${done.fileName} (التحقق SHA-256: ${if (done.integrityVerified) "سليم" else "قيد التحقق"})")
         }
       }.onFailure { err ->
-        _uiState.update { it.copy(bannerMessage = err.message ?: "Transfer failed") }
+        _uiState.update { it.copy(bannerMessage = err.message ?: "فشل نقل الملف") }
       }
     }
   }
@@ -428,7 +428,7 @@ class OrbitMasterViewModel(application: Application) : AndroidViewModel(applicat
   fun saveDevicePolicy(policy: DevicePolicyConfig) {
     viewModelScope.launch {
       apiClient.savePolicy(policy).onSuccess { saved ->
-        _uiState.update { it.copy(currentPolicy = saved, bannerMessage = "Policy saved & dispatched") }
+        _uiState.update { it.copy(currentPolicy = saved, bannerMessage = "تم حفظ السياسة وإرسالها") }
         sendCommand(RemoteCommandType.APPLY_DEVICE_POLICY, mapOf("policyJson" to OrbitJson.encodeToString(DevicePolicyConfig.serializer(), saved)))
       }.onFailure { err ->
         _uiState.update { it.copy(bannerMessage = err.message) }
@@ -440,7 +440,7 @@ class OrbitMasterViewModel(application: Application) : AndroidViewModel(applicat
     viewModelScope.launch {
       updateServerUrl(settings.serverBaseUrl)
       apiClient.updateSettings(settings).onSuccess { saved ->
-        _uiState.update { it.copy(settings = saved, streamQuality = saved.preferredStreamPreset, bannerMessage = "Settings saved") }
+        _uiState.update { it.copy(settings = saved, streamQuality = saved.preferredStreamPreset, bannerMessage = "تم حفظ الإعدادات") }
       }.onFailure { err ->
         _uiState.update { it.copy(bannerMessage = err.message) }
       }

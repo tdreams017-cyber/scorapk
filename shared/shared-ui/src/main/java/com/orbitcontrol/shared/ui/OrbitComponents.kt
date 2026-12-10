@@ -311,7 +311,7 @@ fun OrbitQrCard(
       ) {
         Image(
           bitmap = bitmap,
-          contentDescription = "ORBIT Device Pairing QR Code",
+          contentDescription = "رمز QR لإقران جهاز ORBIT",
           modifier = Modifier
             .fillMaxSize()
             .padding(10.dp)

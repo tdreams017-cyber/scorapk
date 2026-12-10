@@ -25,6 +25,15 @@ import com.orbitcontrol.shared.ui.*
 import com.orbitcontrol.shared.utils.OrbitFormatUtils
 
 @Composable
+private fun connectionQualityLabel(q: ConnectionQuality): String = when (q) {
+  ConnectionQuality.EXCELLENT -> "ممتاز"
+  ConnectionQuality.GOOD -> "جيد"
+  ConnectionQuality.FAIR -> "متوسط"
+  ConnectionQuality.POOR -> "ضعيف"
+  ConnectionQuality.OFFLINE -> "غير متصل"
+}
+
+@Composable
 fun MasterDashboardScreen(
   ui: OrbitMasterUiState,
   connectionQuality: ConnectionQuality,
@@ -55,7 +64,7 @@ fun MasterDashboardScreen(
       ) {
         Image(
           painter = painterResource(id = com.orbitcontrol.shared.ui.R.drawable.img_orbit_hero),
-          contentDescription = "ORBIT Command Banner",
+          contentDescription = "لافتة قيادة ORBIT",
           contentScale = ContentScale.Crop,
           modifier = Modifier.fillMaxSize()
         )
@@ -71,17 +80,17 @@ fun MasterDashboardScreen(
             verticalAlignment = Alignment.CenterVertically
           ) {
             OrbitStatusPill(
-              label = "${connectionQuality.name} ${if (latencyMs > 0) "${latencyMs}ms" else ""}",
+              label = "${connectionQualityLabel(connectionQuality)} ${if (latencyMs > 0) "${latencyMs}ms" else ""}",
               color = if (connectionQuality == ConnectionQuality.OFFLINE) OrbitColors.AmberWarning else OrbitColors.EmeraldOnline
             )
             IconButton(onClick = onRefresh, modifier = Modifier.minimumInteractiveComponentSize()) {
-              Icon(Icons.Default.Refresh, contentDescription = "Refresh Fleet", tint = OrbitColors.TextPrimary)
+              Icon(Icons.Default.Refresh, contentDescription = "تحديث الأجهزة", tint = OrbitColors.TextPrimary)
             }
           }
           Column {
-            Text("ORBIT COMMAND DECK", style = MaterialTheme.typography.headlineMedium, color = OrbitColors.TextPrimary)
+            Text("لوحة قيادة ORBIT", style = MaterialTheme.typography.headlineMedium, color = OrbitColors.TextPrimary)
             Text(
-              ui.currentUser?.email ?: "Owner Session",
+              ui.currentUser?.email ?: "جلسة المالك",
               style = MaterialTheme.typography.bodyMedium,
               color = OrbitColors.CyanPulse
             )
@@ -92,15 +101,15 @@ fun MasterDashboardScreen(
 
     item {
       Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        OrbitMetricTile("Paired Devices", "${ui.devices.size}", Icons.Default.Devices, OrbitColors.ElectricBlue, Modifier.weight(1f))
-        OrbitMetricTile("Online Now", "$onlineCount", Icons.Default.Sensors, OrbitColors.EmeraldOnline, Modifier.weight(1f))
+        OrbitMetricTile("الأجهزة المقترنة", "${ui.devices.size}", Icons.Default.Devices, OrbitColors.ElectricBlue, Modifier.weight(1f))
+        OrbitMetricTile("متصل الآن", "$onlineCount", Icons.Default.Sensors, OrbitColors.EmeraldOnline, Modifier.weight(1f))
       }
     }
 
     item {
       Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         OrbitGradientButton(
-          text = "Pair New Device",
+          text = "إقران جهاز جديد",
           icon = Icons.Default.QrCode2,
           onClick = onOpenAddDevice,
           testTag = "dashboard_add_device_button",
@@ -113,38 +122,38 @@ fun MasterDashboardScreen(
         ) {
           Icon(Icons.Default.Cast, contentDescription = null, tint = OrbitColors.CyanPulse)
           Spacer(Modifier.width(6.dp))
-          Text("Screen View")
+          Text("عرض الشاشة")
         }
       }
     }
 
     item {
-      Text("Quick Modules", style = MaterialTheme.typography.titleMedium, color = OrbitColors.TextSecondary)
+      Text("الوصول السريع", style = MaterialTheme.typography.titleMedium, color = OrbitColors.TextSecondary)
       Spacer(Modifier.height(6.dp))
       Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        QuickModuleChip("Control", Icons.Default.TouchApp, onOpenRemoteControl, Modifier.weight(1f))
-        QuickModuleChip("Files", Icons.Default.FolderOpen, onOpenFiles, Modifier.weight(1f))
-        QuickModuleChip("Apps", Icons.Default.Apps, onOpenApps, Modifier.weight(1f))
-        QuickModuleChip("Logs", Icons.Default.ReceiptLong, onOpenLogs, Modifier.weight(1f))
+        QuickModuleChip("التحكم", Icons.Default.TouchApp, onOpenRemoteControl, Modifier.weight(1f))
+        QuickModuleChip("الملفات", Icons.Default.FolderOpen, onOpenFiles, Modifier.weight(1f))
+        QuickModuleChip("التطبيقات", Icons.Default.Apps, onOpenApps, Modifier.weight(1f))
+        QuickModuleChip("السجل", Icons.Default.ReceiptLong, onOpenLogs, Modifier.weight(1f))
       }
       Spacer(Modifier.height(8.dp))
       Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        QuickModuleChip("Alerts (${ui.notifications.size})", Icons.Default.Notifications, onOpenNotifications, Modifier.weight(1f))
-        QuickModuleChip("Settings", Icons.Default.Settings, onOpenSettings, Modifier.weight(1f))
+        QuickModuleChip("الإشعارات (${ui.notifications.size})", Icons.Default.Notifications, onOpenNotifications, Modifier.weight(1f))
+        QuickModuleChip("الإعدادات", Icons.Default.Settings, onOpenSettings, Modifier.weight(1f))
       }
     }
 
     item {
-      Text("Managed Fleet", style = MaterialTheme.typography.titleMedium, color = OrbitColors.TextSecondary)
+      Text("الأسطول المُدار", style = MaterialTheme.typography.titleMedium, color = OrbitColors.TextSecondary)
     }
 
     if (ui.devices.isEmpty()) {
       item {
         OrbitEmptyState(
           icon = Icons.Default.PhonelinkSetup,
-          title = "No Remote Nodes Paired Yet",
-          subtitle = "Tap 'Pair New Device' to generate an encrypted QR code and scan it from ORBIT NODE on your secondary Android phone.",
-          actionLabel = "Generate Pairing QR",
+          title = "لا توجد أجهزة مقترنة بعد",
+          subtitle = "اضغط على 'إقران جهاز جديد' لتوليد رمز QR مشفر ومسحه عبر تطبيق ORBIT NODE على هاتفك الآخر.",
+          actionLabel = "توليد رمز QR للإقران",
           onAction = onOpenAddDevice
         )
       }
@@ -191,21 +200,21 @@ fun DeviceSummaryCard(
       Column(modifier = Modifier.weight(1f)) {
         Text(device.deviceName, style = MaterialTheme.typography.titleMedium, color = OrbitColors.TextPrimary)
         Text(
-          "${device.manufacturer} ${device.model} • Android ${device.androidVersion} • ${device.role.name}",
+          "${device.manufacturer} ${device.model} • أندرويد ${device.androidVersion} • ${if (device.role.name == "MASTER") "رئيسي" else "تابع"}",
           style = MaterialTheme.typography.bodyMedium,
           color = OrbitColors.TextSecondary
         )
       }
       OrbitStatusPill(
-        label = if (device.isOnline) "ONLINE" else "OFFLINE",
+        label = if (device.isOnline) "متصل" else "غير متصل",
         color = if (device.isOnline) OrbitColors.EmeraldOnline else OrbitColors.TextSecondary
       )
     }
     Spacer(Modifier.height(8.dp))
     Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-      Text("Bat: ${device.telemetry.batteryPercent}%", style = MaterialTheme.typography.labelSmall, color = OrbitColors.CyanPulse)
-      Text("Net: ${device.telemetry.networkType}", style = MaterialTheme.typography.labelSmall, color = OrbitColors.TextSecondary)
-      Text("Seen: ${OrbitFormatUtils.formatRelativeTime(device.lastSeenEpochMs)}", style = MaterialTheme.typography.labelSmall, color = OrbitColors.TextSecondary)
+      Text("البطارية: ${device.telemetry.batteryPercent}%", style = MaterialTheme.typography.labelSmall, color = OrbitColors.CyanPulse)
+      Text("الشبكة: ${device.telemetry.networkType}", style = MaterialTheme.typography.labelSmall, color = OrbitColors.TextSecondary)
+      Text("آخر ظهور: ${OrbitFormatUtils.formatRelativeTime(device.lastSeenEpochMs)}", style = MaterialTheme.typography.labelSmall, color = OrbitColors.TextSecondary)
     }
   }
 }
@@ -227,9 +236,9 @@ fun MasterDevicesScreen(
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically
       ) {
-        Text("All Devices (${ui.devices.size})", style = MaterialTheme.typography.headlineMedium, color = OrbitColors.TextPrimary)
+        Text("كل الأجهزة (${ui.devices.size})", style = MaterialTheme.typography.headlineMedium, color = OrbitColors.TextPrimary)
         IconButton(onClick = onAddDevice, modifier = Modifier.minimumInteractiveComponentSize()) {
-          Icon(Icons.Default.AddCircle, contentDescription = "Add Device", tint = OrbitColors.CyanPulse)
+          Icon(Icons.Default.AddCircle, contentDescription = "إضافة جهاز", tint = OrbitColors.CyanPulse)
         }
       }
     }
@@ -237,9 +246,9 @@ fun MasterDevicesScreen(
       item {
         OrbitEmptyState(
           icon = Icons.Default.DevicesOther,
-          title = "Fleet Empty",
-          subtitle = "Register or pair your first ORBIT NODE device to see live status and remote tools.",
-          actionLabel = "Pair Device",
+          title = "القائمة فارغة",
+          subtitle = "سجّل أو أقرن أول جهاز ORBIT NODE لعرض حالته وأدوات التحكم عن بُعد.",
+          actionLabel = "إقران جهاز",
           onAction = onAddDevice
         )
       }
@@ -270,9 +279,9 @@ fun MasterAddDeviceScreen(
   Column(modifier = Modifier.fillMaxSize()) {
     Row(modifier = Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
       IconButton(onClick = onBack, modifier = Modifier.minimumInteractiveComponentSize()) {
-        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back", tint = OrbitColors.TextPrimary)
+        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "رجوع", tint = OrbitColors.TextPrimary)
       }
-      Text("Add Device via QR", style = MaterialTheme.typography.headlineSmall, color = OrbitColors.TextPrimary)
+      Text("إضافة جهاز عبر QR", style = MaterialTheme.typography.headlineSmall, color = OrbitColors.TextPrimary)
     }
 
     LazyColumn(contentPadding = PaddingValues(18.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
@@ -281,12 +290,12 @@ fun MasterAddDeviceScreen(
           FilterChip(
             selected = selectedMode == PairingMode.ONE_TIME,
             onClick = { selectedMode = PairingMode.ONE_TIME; onGenerateToken(PairingMode.ONE_TIME) },
-            label = { Text("One-Time Token") }
+            label = { Text("رمز لمرة واحدة") }
           )
           FilterChip(
             selected = selectedMode == PairingMode.PERMANENT_ENROLLMENT,
             onClick = { selectedMode = PairingMode.PERMANENT_ENROLLMENT; onGenerateToken(PairingMode.PERMANENT_ENROLLMENT) },
-            label = { Text("Permanent Code") }
+            label = { Text("تسجيل دائم") }
           )
         }
       }
@@ -296,14 +305,14 @@ fun MasterAddDeviceScreen(
         if (qrUri != null && tok != null) {
           OrbitQrCard(
             qrContent = qrUri,
-            caption = "Code: ${tok.code} • Mode: ${tok.mode.name}",
+            caption = "الرمز: ${tok.code} • النمط: ${if (tok.mode == PairingMode.ONE_TIME) "مرة واحدة" else "دائم"}",
             modifier = Modifier.fillMaxWidth()
           )
         }
       }
       item {
         OrbitGradientButton(
-          text = "Regenerate QR Token",
+          text = "توليد رمز QR جديد",
           icon = Icons.Default.Refresh,
           onClick = { onGenerateToken(selectedMode) },
           modifier = Modifier.fillMaxWidth()
@@ -311,18 +320,18 @@ fun MasterAddDeviceScreen(
       }
       item {
         OrbitGlassCard {
-          Text("Approve Claimed Node", style = MaterialTheme.typography.titleMedium, color = OrbitColors.TextPrimary)
+          Text("اعتماد الجهاز المُطالب بالإقران", style = MaterialTheme.typography.titleMedium, color = OrbitColors.TextPrimary)
           Spacer(Modifier.height(6.dp))
           OutlinedTextField(
             value = claimedNodeIdInput,
             onValueChange = { claimedNodeIdInput = it },
-            label = { Text("Node Device UUID (after Node scans QR)") },
+            label = { Text("معرّف UUID للجهاز التابع (بعد مسح QR)") },
             modifier = Modifier.fillMaxWidth()
           )
           Spacer(Modifier.height(8.dp))
           Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             OrbitGradientButton(
-              text = "Approve & Issue Key",
+              text = "موافقة وإصدار المفتاح",
               enabled = claimedNodeIdInput.isNotBlank(),
               onClick = { onApproveNode(claimedNodeIdInput.trim(), true) },
               modifier = Modifier.weight(1f)
@@ -332,7 +341,7 @@ fun MasterAddDeviceScreen(
               enabled = claimedNodeIdInput.isNotBlank(),
               modifier = Modifier.heightIn(min = 50.dp)
             ) {
-              Text("Reject", color = OrbitColors.CrimsonAlert)
+              Text("رفض", color = OrbitColors.CrimsonAlert)
             }
           }
         }
@@ -360,14 +369,14 @@ fun MasterDeviceDetailsScreen(
   Column(modifier = Modifier.fillMaxSize()) {
     Row(modifier = Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
       IconButton(onClick = onBack, modifier = Modifier.minimumInteractiveComponentSize()) {
-        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back", tint = OrbitColors.TextPrimary)
+        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "رجوع", tint = OrbitColors.TextPrimary)
       }
-      Text(dev?.deviceName ?: "Device Details", style = MaterialTheme.typography.headlineSmall, color = OrbitColors.TextPrimary)
+      Text(dev?.deviceName ?: "تفاصيل الجهاز", style = MaterialTheme.typography.headlineSmall, color = OrbitColors.TextPrimary)
     }
 
     if (dev == null) {
       Box(modifier = Modifier.padding(20.dp)) {
-        OrbitEmptyState(Icons.Default.PhoneAndroid, "No Device Selected", "Select a paired device from the fleet list first.")
+        OrbitEmptyState(Icons.Default.PhoneAndroid, "لم يتم تحديد جهاز", "اختر جهازاً مقترناً من قائمة الأجهزة أولاً.")
       }
       return@Column
     }
@@ -376,45 +385,45 @@ fun MasterDeviceDetailsScreen(
       item {
         OrbitGlassCard(borderColor = OrbitColors.VioletBorder) {
           Text("${dev.manufacturer} ${dev.model}", style = MaterialTheme.typography.titleLarge, color = OrbitColors.TextPrimary)
-          Text("Android ${dev.androidVersion} (API ${dev.sdkInt}) • Node v${dev.nodeAppVersion}", style = MaterialTheme.typography.bodyMedium, color = OrbitColors.TextSecondary)
+          Text("أندرويد ${dev.androidVersion} (API ${dev.sdkInt}) • نسخة Node v${dev.nodeAppVersion}", style = MaterialTheme.typography.bodyMedium, color = OrbitColors.TextSecondary)
           Spacer(Modifier.height(8.dp))
           Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            OrbitStatusPill("Battery ${dev.telemetry.batteryPercent}% ${if (dev.telemetry.isCharging) "⚡" else ""}", OrbitColors.EmeraldOnline)
-            OrbitStatusPill(if (dev.screenSharingActive) "SCREEN LIVE" else "SCREEN IDLE", if (dev.screenSharingActive) OrbitColors.CyanPulse else OrbitColors.TextSecondary)
+            OrbitStatusPill("البطارية ${dev.telemetry.batteryPercent}% ${if (dev.telemetry.isCharging) "⚡" else ""}", OrbitColors.EmeraldOnline)
+            OrbitStatusPill(if (dev.screenSharingActive) "البث مباشر" else "الشاشة متوقفة", if (dev.screenSharingActive) OrbitColors.CyanPulse else OrbitColors.TextSecondary)
           }
           Spacer(Modifier.height(8.dp))
           Text(
-            "Storage: ${OrbitFormatUtils.formatBytes(dev.telemetry.storageUsedBytes)} / ${OrbitFormatUtils.formatBytes(dev.telemetry.storageTotalBytes)}",
+            "التخزين: ${OrbitFormatUtils.formatBytes(dev.telemetry.storageUsedBytes)} / ${OrbitFormatUtils.formatBytes(dev.telemetry.storageTotalBytes)}",
             style = MaterialTheme.typography.labelSmall,
             color = OrbitColors.TextSecondary
           )
           Text(
-            "Network: ${dev.telemetry.networkType} | Wi-Fi: ${dev.telemetry.wifiEnabled} | BT: ${dev.telemetry.bluetoothEnabled} | GPS: ${dev.telemetry.gpsEnabled}",
+            "الشبكة: ${dev.telemetry.networkType} | واي فاي: ${if (dev.telemetry.wifiEnabled) "مفعّل" else "مغلق"} | بلوتوث: ${if (dev.telemetry.bluetoothEnabled) "مفعّل" else "مغلق"} | GPS: ${if (dev.telemetry.gpsEnabled) "مفعّل" else "مغلق"}",
             style = MaterialTheme.typography.labelSmall,
             color = OrbitColors.TextSecondary
           )
-          Text("Session: ${dev.activeSessionId ?: "None"}", style = MaterialTheme.typography.labelSmall, color = OrbitColors.CyanPulse)
+          Text("الجلسة النشطة: ${dev.activeSessionId ?: "لا يوجد"}", style = MaterialTheme.typography.labelSmall, color = OrbitColors.CyanPulse)
         }
       }
 
       item {
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
-          OrbitGradientButton("Remote Control", onClick = onStartRemoteControl, icon = Icons.Default.Gamepad, modifier = Modifier.weight(1f))
-          OrbitGradientButton("View Screen", onClick = onStartScreenShare, icon = Icons.Default.ScreenShare, modifier = Modifier.weight(1f))
+          OrbitGradientButton("التحكم عن بُعد", onClick = onStartRemoteControl, icon = Icons.Default.Gamepad, modifier = Modifier.weight(1f))
+          OrbitGradientButton("عرض الشاشة", onClick = onStartScreenShare, icon = Icons.Default.ScreenShare, modifier = Modifier.weight(1f))
         }
       }
 
       item {
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-          OutlinedButton(onClick = onOpenFiles, modifier = Modifier.weight(1f).heightIn(min = 48.dp)) { Text("Files") }
-          OutlinedButton(onClick = onOpenApps, modifier = Modifier.weight(1f).heightIn(min = 48.dp)) { Text("Apps") }
-          OutlinedButton(onClick = onOpenPermissions, modifier = Modifier.weight(1f).heightIn(min = 48.dp)) { Text("Perms") }
-          OutlinedButton(onClick = onOpenPolicies, modifier = Modifier.weight(1f).heightIn(min = 48.dp)) { Text("Policy") }
+          OutlinedButton(onClick = onOpenFiles, modifier = Modifier.weight(1f).heightIn(min = 48.dp)) { Text("الملفات") }
+          OutlinedButton(onClick = onOpenApps, modifier = Modifier.weight(1f).heightIn(min = 48.dp)) { Text("التطبيقات") }
+          OutlinedButton(onClick = onOpenPermissions, modifier = Modifier.weight(1f).heightIn(min = 48.dp)) { Text("الصلاحيات") }
+          OutlinedButton(onClick = onOpenPolicies, modifier = Modifier.weight(1f).heightIn(min = 48.dp)) { Text("السياسات") }
         }
       }
 
       item {
-        Text("Capability Detection Engine (${dev.capabilities.size})", style = MaterialTheme.typography.titleMedium, color = OrbitColors.TextSecondary)
+        Text("محرك اكتشاف القدرات (${dev.capabilities.size})", style = MaterialTheme.typography.titleMedium, color = OrbitColors.TextSecondary)
       }
 
       items(dev.capabilities) { cap ->
@@ -423,9 +432,9 @@ fun MasterDeviceDetailsScreen(
             Text(cap.label, style = MaterialTheme.typography.bodyLarge, color = OrbitColors.TextPrimary, modifier = Modifier.weight(1f))
             OrbitStatusPill(
               label = when {
-                !cap.supported -> "UNSUPPORTED"
-                cap.enabledNow -> "READY"
-                else -> "NEEDS PERM"
+                !cap.supported -> "غير مدعوم"
+                cap.enabledNow -> "جاهز"
+                else -> "يحتاج صلاحية"
               },
               color = when {
                 !cap.supported -> OrbitColors.CrimsonAlert
@@ -447,7 +456,7 @@ fun MasterDeviceDetailsScreen(
           colors = ButtonDefaults.buttonColors(containerColor = OrbitColors.CrimsonAlert),
           modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
         ) {
-          Text("Unpair Device")
+          Text("إلغاء ربط الجهاز")
         }
       }
     }
