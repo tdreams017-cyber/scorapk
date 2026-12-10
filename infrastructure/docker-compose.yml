@@ -1,0 +1,43 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: orbit_control
+      POSTGRES_USER: orbit
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-change_me_in_prod}
+    volumes:
+      - pg_data:/var/lib/postgresql/data
+      - ../database/schema:/docker-entrypoint-initdb.d:ro
+    ports:
+      - "5432:5432"
+
+  redis:
+    image: redis:7-alpine
+    ports:
+      - "6379:6379"
+
+  coturn:
+    image: coturn/coturn:4.6-alpine
+    network_mode: host
+    command: ["-n", "--log-file=stdout", "--realm=orbitcontrol.local", "--fingerprint", "--lt-cred-mech"]
+
+  orbit-server:
+    build:
+      context: ..
+      dockerfile: infrastructure/Dockerfile.server
+    environment:
+      PORT: "8443"
+      ORBIT_JWT_SECRET: ${ORBIT_JWT_SECRET:-replace_with_32_char_secret_key}
+      DATABASE_URL: postgres://orbit:${POSTGRES_PASSWORD:-change_me_in_prod}@postgres:5432/orbit_control
+      REDIS_URL: redis://redis:6379
+    depends_on:
+      - postgres
+      - redis
+    ports:
+      - "8443:8443"
+    volumes:
+      - orbit_data:/app/data
+
+volumes:
+  pg_data:
+  orbit_data:

@@ -1,0 +1,6 @@
+{
+  "name": "ORBIT CONTROL",
+  "description": "Unified multi-device Android remote management platform with ORBIT MASTER, ORBIT NODE, and a unified backend.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

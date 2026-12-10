@@ -1,0 +1,5 @@
+<resources>
+    <string name="app_name">ORBIT NODE</string>
+    <string name="accessibility_service_description">ORBIT NODE Accessibility Assist executes owner-authorized remote taps, swipes, scrolls, text entry, and system navigation during active remote control sessions.</string>
+    <string name="device_admin_description">ORBIT NODE Device Policy Controller enforces owner-approved enterprise security policies, screen lock, kiosk mode, and managed app rules.</string>
+</resources>

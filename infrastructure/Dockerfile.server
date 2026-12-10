@@ -1,0 +1,6 @@
+FROM node:22-alpine
+WORKDIR /app
+COPY backend/orbit-server ./backend/orbit-server
+WORKDIR /app/backend/orbit-server
+EXPOSE 8443
+CMD ["node", "--experimental-strip-types", "src/index.ts"]

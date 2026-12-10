@@ -1,0 +1,116 @@
+openapi: 3.1.0
+info:
+  title: ORBIT CONTROL Unified API
+  version: 1.0.0
+  description: Unified REST & WebSocket signaling backend for ORBIT MASTER and ORBIT NODE.
+servers:
+  - url: https://api.orbitcontrol.local
+  - url: http://10.0.2.2:8443
+paths:
+  /health:
+    get:
+      summary: Server health & connected WebSocket device count
+      responses:
+        '200':
+          description: Healthy
+  /api/v1/auth/register:
+    post:
+      summary: Register a new ORBIT CONTROL owner account
+      responses:
+        '201': { description: Account created with JWT tokens }
+  /api/v1/auth/login:
+    post:
+      summary: Authenticate existing account
+      responses:
+        '200': { description: Authenticated }
+  /api/v1/pairing/tokens:
+    post:
+      summary: Create one-time or permanent enrollment pairing token
+      responses:
+        '201': { description: Pairing token created }
+  /api/v1/pairing/claim:
+    post:
+      summary: Claim pairing token from ORBIT NODE
+      responses:
+        '200': { description: Token claimed awaiting approval }
+  /api/v1/pairing/approve:
+    post:
+      summary: Approve or reject claimed device pairing and issue per-device secret
+      responses:
+        '200': { description: Pairing decision recorded }
+  /api/v1/devices:
+    get:
+      summary: List all paired devices for authenticated user
+      responses:
+        '200': { description: Device array }
+  /api/v1/devices/register:
+    post:
+      summary: Register or update device metadata, telemetry, permissions, and capabilities
+      responses:
+        '200': { description: Device persisted }
+  /api/v1/devices/{id}:
+    get:
+      summary: Get single device details
+      responses:
+        '200': { description: Device record }
+    delete:
+      summary: Unpair and revoke device access
+      responses:
+        '200': { description: Unpaired }
+  /api/v1/devices/{id}/policies:
+    get:
+      summary: Fetch device policy configuration
+      responses:
+        '200': { description: Policy JSON }
+    post:
+      summary: Save device policy configuration
+      responses:
+        '200': { description: Policy updated }
+  /api/v1/sessions/start:
+    post:
+      summary: Start remote control, screen share, or camera/audio session
+      responses:
+        '201': { description: Session started }
+  /api/v1/sessions/{id}/stop:
+    post:
+      summary: Terminate active session immediately
+      responses:
+        '200': { description: Session ended }
+  /api/v1/files/transfers:
+    get:
+      summary: List file transfers
+      responses:
+        '200': { description: Transfer list }
+    post:
+      summary: Initialize chunked SHA-256 verified file transfer
+      responses:
+        '201': { description: Transfer initialized }
+  /api/v1/files/transfers/{id}/chunk:
+    post:
+      summary: Upload file chunk at offset
+      responses:
+        '200': { description: Chunk written }
+  /api/v1/files/transfers/{id}/finalize:
+    post:
+      summary: Verify SHA-256 integrity and finalize transfer
+      responses:
+        '200': { description: Transfer finalized }
+  /api/v1/notifications:
+    get:
+      summary: List notifications
+      responses:
+        '200': { description: Notification list }
+  /api/v1/audit-logs:
+    get:
+      summary: List security audit logs
+      responses:
+        '200': { description: Audit log list }
+  /api/v1/settings:
+    get:
+      summary: Fetch user settings
+      responses:
+        '200': { description: Settings }
+    post:
+      summary: Update user settings
+      responses:
+        '200': { description: Settings updated }
